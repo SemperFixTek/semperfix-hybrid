@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+#This file goes in ~/.bashrc or ~/.bash_profile to add the sfx-deploy function and tab-completion to your shell environment.
 
 sfx-deploy() {
     local src="/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl/opt/semperfix"
