@@ -69,9 +69,21 @@ check_api() {
 
 check_syncthing_ready() {
 
-    jq -r '.myID != null' <<< "$STATUS_JSON_CACHE" 2>/dev/null || echo "false"
+    if jq -e '.myID != null' <<< "$STATUS_JSON_CACHE" >/dev/null 2>&1; then
+        echo "true"
+    else
+        echo "false"
+    fi
 }
 
+check_heartbeat_ok() {
+
+    if check_api && [[ $(check_syncthing_ready) == "true" ]]; then
+        echo "pass"
+    else
+        echo "fail"
+    fi
+}
 # ------------------------------------------------------------
 # Main
 # ------------------------------------------------------------
@@ -82,18 +94,21 @@ main() {
 
     local api_ok="false"
     local syncthing_ready="false"
+    local heartbeat_status="fail"
 
     if check_api; then
         api_ok="true"
     fi
 
     syncthing_ready="$(check_syncthing_ready)"
-
+    heartbeat_status="$(check_heartbeat_ok)"
+    
     json_init "$HEARTBEAT_FILE"
 
     phoenix_write_metadata "$HEARTBEAT_FILE" "heartbeat"
     json_set "$HEARTBEAT_FILE" "api_ok" "$api_ok"
     json_set "$HEARTBEAT_FILE" "syncthing_ready" "$syncthing_ready"
+    json_set "$HEARTBEAT_FILE" "heartbeat_status" "$heartbeat_status"
     json_finalize "$HEARTBEAT_FILE"
 
     /opt/semperfix/scripts/json-perms.sh "$HEARTBEAT_FILE"
