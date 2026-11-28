@@ -73,6 +73,7 @@ write_state() {
 
     local reachable="$1"
     local latency="$2"
+    local status="$3"
 
     json_init "$STATUS_JSON"
 
@@ -80,11 +81,12 @@ write_state() {
 
     json_set "$STATUS_JSON" "quic_reachable" "$reachable"
     json_set "$STATUS_JSON" "latency_ms" "$latency"
-
+    json_set "$STATUS_JSON" "quic_status" "$status"
     json_finalize "$STATUS_JSON"
 
     /opt/semperfix/scripts/json-perms.sh "$STATUS_JSON"
 }
+
 
 # ------------------------------------------------------------
 # Main
@@ -98,8 +100,15 @@ result="$(probe_quic || echo "false:-1")"
 quic_ok="${result%%:*}"
 latency="${result##*:}"
 
-log "QUIC=${quic_ok} Latency=${latency}ms"
+if [[ "$quic_ok" == "true" ]]; then
+    status="pass"
+else
+    status="fail"
+fi
 
-write_state "$quic_ok" "$latency"
+log "QUIC=${quic_ok} Latency=${latency}ms"
+log "QUIC status: ${status}"
+
+write_state "$quic_ok" "$latency" "$status"
 log "state written to ${STATUS_JSON}"
 exit 0
