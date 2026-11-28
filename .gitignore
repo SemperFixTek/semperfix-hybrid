@@ -30,3 +30,5 @@ Dependabot.yml
 .github/workflows
 /mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl/opt/semperfix/config/phoenix.json
 phoenix.json
+wsl/opt/semperfix/config/phoenix.json
+
