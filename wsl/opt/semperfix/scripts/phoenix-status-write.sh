@@ -261,9 +261,11 @@ fi
         jq -n \
         --arg api_ok "$(safe_field "$HB_JSON" '.api_ok')" \
         --arg syncthing_ready "$(safe_field "$HB_JSON" '.syncthing_ready')" \
+        --arg heartbeat_status "$(safe_field "$HB_JSON" '.heartbeat_status')" \
         '{
             api_ok:$api_ok,
-            syncthing_ready:$syncthing_ready
+            syncthing_ready:$syncthing_ready,
+            heartbeat_status:$heartbeat_status
         }'
     )"
 
@@ -295,9 +297,11 @@ fi
         jq -n \
         --arg reachable "$(safe_field "$QUIC_JSON" '.quic_reachable')" \
         --arg latency "$(safe_field "$QUIC_JSON" '.latency_ms')" \
+        --arg status "$(safe_field "$QUIC_JSON" '.quic_status')" \
         '{
             reachable:$reachable,
-            latency_ms:$latency
+            latency_ms:$latency,
+            status:$status
         }'
     )"
 
