@@ -12,7 +12,7 @@
 	],
 	"settings": {
 		"git.ignoredRepositories": [
-			"/opt/semperfix",
+			"/opt/semperfix"
 			
 		]
 	}
