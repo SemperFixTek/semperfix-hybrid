@@ -1,6 +1,7 @@
 [Unit]
 Description=Phoenix Status Writer
 After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
@@ -10,11 +11,10 @@ UMask=002
 User=root
 Group=semperfix
 
-WorkingDirectory=/opt/semperfix
+WorkingDirectory=/opt/semperfix/scripts
 
 ExecStart=/opt/semperfix/scripts/phoenix-status-write.sh
 
-Nice=5
 
 StandardOutput=journal
 StandardError=journal
