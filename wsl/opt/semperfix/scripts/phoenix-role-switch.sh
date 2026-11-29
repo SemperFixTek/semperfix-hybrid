@@ -187,7 +187,6 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-network-normalizer.service
     semperfix-inotify-monitor.service
     semperfix-phoenix-supervisor.timer
-    semperfix-phoenix-status-write.timer
     semperfix-state-mirror-secondary.timer
 )
 
@@ -272,10 +271,7 @@ case "$NEW_ROLE" in
             semperfix-network-normalizer.service \
             semperfix-inotify-monitor.service \
             semperfix-quic-responder.service \
-            semperfix-phoenix-heartbeat.timer \
-            semperfix-mesh-status.timer \
-            semperfix-state-export-windows.timer \
-            semperfix-phoenix-status-write.timer
+            semperfix-state-export-windows.timer
         ;;
 
     OFFSITE)

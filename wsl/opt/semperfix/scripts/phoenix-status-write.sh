@@ -241,6 +241,14 @@ fi
 
     phoenix_write_metadata "$STATUS_FILE" "status"
 
+    json_set_raw "$STATUS_FILE" "node" "$(
+        jq -n \
+            --arg role "$NODE_ROLE" \
+            '{
+                role:$role
+            }'
+    )"
+
     json_set_raw "$STATUS_FILE" "meta" "$(
         jq -n \
         --arg version "2.2" \
