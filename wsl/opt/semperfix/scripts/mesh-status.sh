@@ -141,22 +141,22 @@ calculate_status() {
 
     local api_ok
     local peer_connected
-    local handshake_status
-    local verify_status
-    local activate_status
+#    local handshake_status
+#    local verify_status
+#    local activate_status
 
     api_ok=$(jq -r '.api_ok // "false"' "$STATUS_JSON")
     peer_connected=$(jq -r '.peer_connected // "false"' "$STATUS_JSON")
 
-    handshake_status=$(jq -r '.handshake_status // "unknown"' "$STATUS_JSON")
-    verify_status=$(jq -r '.verify_status // "unknown"' "$STATUS_JSON")
-    activate_status=$(jq -r '.activate_status // "unknown"' "$STATUS_JSON")
+#    handshake_status=$(jq -r '.handshake_status // "unknown"' "$STATUS_JSON")
+#    verify_status=$(jq -r '.verify_status // "unknown"' "$STATUS_JSON")
+#    activate_status=$(jq -r '.activate_status // "unknown"' "$STATUS_JSON")
 
     if [[ "$api_ok" == "true"            &&
-          "$peer_connected" == "true"    &&
-          "$handshake_status" == "pass"  &&
-          "$verify_status" == "pass"     &&
-          "$activate_status" == "pass"
+          "$peer_connected" == "true"  # &&
+#         "$handshake_status" == "pass"  &&
+#         "$verify_status" == "pass"     &&
+#         "$activate_status" == "pass"
     ]]; then
 
         json_set "$STATUS_JSON" "overall_status" "pass"

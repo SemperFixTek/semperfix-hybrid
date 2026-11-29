@@ -90,6 +90,7 @@ phoenix_write_metadata() {
     json_set "$file" "supervisor_cycle" "${SUPERVISOR_CYCLE:-standalone}"
     json_set "$file" "worker" "$worker"
     json_set "$file" "node_role" "$NODE_ROLE"
+    json_set "$file" "node.role" "$NODE_ROLE"
 }
 
 phoenix_is_stale() {
