@@ -33,7 +33,7 @@ def cluster():
     secondary_status = load_json(f"{SECONDARY_DIR}/phoenix-status.json")
 
     master_role = master_status.get("node", {}).get("role", "UNKNOWN")
-    secondary_role = secondary_status.get("node", {}).get("role", "UNKNOWN")
+    secondary_role = secondary_status.get("node_role", "UNKNOWN")
 
     # MASTERZERO telemetry (always full)
     master = {

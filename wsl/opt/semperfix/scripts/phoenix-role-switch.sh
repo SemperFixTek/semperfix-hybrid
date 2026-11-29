@@ -187,9 +187,6 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-network-normalizer.service
     semperfix-inotify-monitor.service
     semperfix-phoenix-supervisor.timer
-    semperfix-quic-client.timer
-    semperfix-phoenix-heartbeat.timer
-    semperfix-mesh-status.timer
     semperfix-phoenix-status-write.timer
     semperfix-state-mirror-secondary.timer
 )

@@ -11,13 +11,13 @@ UMask=002
 User=root
 Group=semperfix
 
-WorkingDirectory=/opt/semperfix/scripts
+WorkingDirectory=/opt/semperfix
 
 ExecStart=/opt/semperfix/scripts/phoenix-status-write.sh
 
 
-StandardOutput=journal
-StandardError=journal
+StandardOutput=/opt/semperfix/logs/status-write.log
+StandardError=/opt/semperfix/logs/status-write.log
 
 [Install]
 WantedBy=multi-user.target

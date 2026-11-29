@@ -3,10 +3,7 @@ Description=Phoenix Status Writer Timer
 
 [Timer]
 OnBootSec=15s
-OnUnitActiveSec=30s
-
-Persistent=true
-
+OnUnitActiveSec=20s
 Unit=semperfix-phoenix-status-write.service
 
 [Install]

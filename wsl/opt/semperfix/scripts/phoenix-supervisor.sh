@@ -131,10 +131,8 @@ get_failover() {
     local verify="$2"
     local activate="$3"
 
-    if [[ "$handshake" == "pass" &&
-          "$verify"    == "pass" &&
-          "$activate"  == "pass"
-    ]]
+    if [[ "$handshake" == "pass" && "$verify" == "pass" && "$activate" == "pass" ]];
+    
     then
         echo "not_needed"
     else
@@ -185,7 +183,7 @@ main() {
             )
 
             run_heartbeat
-            validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "activate" || true
+            validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
             heartbeat_status=$(
                 read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat_status"
             )
@@ -303,6 +301,10 @@ main() {
     /opt/semperfix/scripts/json-perms.sh "$SUP_FILE"
 
     log "Supervisor state written to $SUP_FILE"
+
+    /opt/semperfix/scripts/phoenix-status-write.sh
+
+    log "phoenix-status-write.sh executed"
 }
 
 main "$@"

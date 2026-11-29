@@ -159,12 +159,12 @@ calculate_status() {
           "$activate_status" == "pass"
     ]]; then
 
-        json_set "$STATUS_JSON" "overall_status" "healthy"
+        json_set "$STATUS_JSON" "overall_status" "pass"
 
         return
     fi
 
-    json_set "$STATUS_JSON" "overall_status" "degraded"
+    json_set "$STATUS_JSON" "overall_status" "fail"
 }
 
 main() {
