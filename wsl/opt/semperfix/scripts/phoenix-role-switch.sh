@@ -208,8 +208,8 @@ case "$NEW_ROLE" in
 
         start_common_controller_units
 
-        start_units \
-            semperfix-phoenix-failover.timer
+#       start_units \
+#           semperfix-phoenix-failover.timer
         ;;
 
     MASTERZERO-DEGRADED)
