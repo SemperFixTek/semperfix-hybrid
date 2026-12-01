@@ -80,6 +80,10 @@ run_mesh_status() {
     /opt/semperfix/scripts/mesh-status.sh || true
 }
 
+run_failover() {
+    /opt/semperfix/scripts/phoenix-failover.sh || true
+}
+
 
 # ------------------------------------------------------------
 # Helpers
@@ -125,20 +129,6 @@ validate_worker_cycle() {
     return 0
 }
 
-get_failover() {
-
-    local handshake="$1"
-    local verify="$2"
-    local activate="$3"
-
-    if [[ "$handshake" == "pass" && "$verify" == "pass" && "$activate" == "pass" ]];
-    
-    then
-        echo "not_needed"
-    else
-        echo "needed"
-    fi
-}
 
 ROLE="$NODE_ROLE"
 
@@ -153,7 +143,6 @@ main() {
     local handshake_status="not_applicable"
     local verify_status="not_applicable"
     local activate_status="not_applicable"
-    local failover_status="not_applicable"
     local heartbeat_status="not_applicable"
     local quic_status="not_applicable"
     local mesh_status="not_applicable"
@@ -201,9 +190,7 @@ main() {
             )
             
 
-            failover_status=$(
-                get_failover "$handshake_status" "$verify_status" "$activate_status"
-            )
+            
 
             ;;
 
@@ -223,11 +210,7 @@ main() {
                 read_state_value "${STATE_DIR}/mesh-activate.json" "activate_status"
             )
 
-            failover_status=$(
-                get_failover \
-                    "$handshake_status" "$verify_status" "$activate_status"
-            )
-
+            
             ;;
 
         SECONDARY-PASSIVE)
@@ -243,7 +226,7 @@ main() {
 
             verify_status="not_applicable"
             activate_status="not_applicable"
-            failover_status="not_applicable"
+
 
             ;;
 
@@ -260,7 +243,6 @@ main() {
 
             verify_status="not_applicable"
             activate_status="not_applicable"
-            failover_status="not_applicable"
 
             ;;
 
@@ -271,7 +253,6 @@ main() {
             handshake_status="invalid_role"
             verify_status="invalid_role"
             activate_status="invalid_role"
-            failover_status="invalid_role"
 
             ;;
 
@@ -281,7 +262,6 @@ main() {
     log "handshake_status=${handshake_status}"
     log "verify_status=${verify_status}"
     log "activate_status=${activate_status}"
-    log "failover_status=${failover_status}"
     log "heartbeat_status=${heartbeat_status}"
     log "quic_status=${quic_status}"
     log "mesh_status=${mesh_status}"
@@ -292,7 +272,6 @@ main() {
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
     json_set "$SUP_FILE" "activate_status" "$activate_status"
-    json_set "$SUP_FILE" "failover_status" "$failover_status"
     json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
     json_set "$SUP_FILE" "quic_status" "$quic_status"
     json_set "$SUP_FILE" "mesh_status" "$mesh_status"
@@ -305,6 +284,23 @@ main() {
     /opt/semperfix/scripts/phoenix-status-write.sh
 
     log "phoenix-status-write.sh executed"
+
+    #
+    # Decision Engines
+    #
+
+    case "$ROLE" in
+
+        MASTERZERO-ACTIVE)
+
+            log "Running failover evaluation"
+
+            run_failover
+
+            ;;
+
+    esac
+
 }
 
 main "$@"
