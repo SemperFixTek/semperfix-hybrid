@@ -62,52 +62,75 @@ safe_status_field() {
 # Status Freshness
 # ---------------------------------------------------------
 
-is_status_stale() {
+is_freshness_invalid() {
 
-    local ts
-
-    ts=$(jq -r '.meta.timestamp // empty' "$STATUS_JSON" 2>/dev/null || true)
-
-    [[ -z "$ts" ]] && {
+    if [[ "$(safe_status_field '.meta.freshness_valid')" != "true" ]]
+    then
         echo "true"
-        return
-    }
-
-    local now
-    local epoch_ts
-
-    now=$(date +%s)
-    epoch_ts=$(date -d "$ts" +%s 2>/dev/null || echo 0)
-
-    (( now - epoch_ts > 90 )) &&
-        echo "true" ||
+    else
         echo "false"
+    fi
 }
 
 # ---------------------------------------------------------
 # Aggregated Health Checks
 # ---------------------------------------------------------
 
-is_mesh_degraded() {
+is_mesh_unhealthy() {
 
-    local mesh_ok
+    phoenix_debug "Evaluating mesh health"
 
-    mesh_ok=$(
-        safe_status_field '.mesh.mesh_ok'
-    )
+    local handshake
+    local verify
+    local activate
 
-    [[ "$mesh_ok" == "true" ]] &&
-        echo "false" ||
+    handshake=$(safe_status_field '.handshake.status')
+    verify=$(safe_status_field '.verify.status')
+    activate=$(safe_status_field '.activate.status')
+
+    if [[ "$handshake" != "pass" ||
+          "$verify"    != "pass" ||
+          "$activate"  != "pass"
+    ]]
+    then
         echo "true"
+    else
+        echo "false"
+    fi
+}
+
+
+is_cycle_invalid() {
+
+    phoenix_debug "Evaluating cycle validity"
+
+    if [[ "$(safe_status_field '.meta.cycle_valid')" != "true" ]]
+    then
+        echo "true"
+    else
+        echo "false"
+    fi
+}
+
+is_schema_invalid() {
+
+    phoenix_debug "Evaluating schema validity"
+
+    if [[ "$(safe_status_field '.meta.schema_valid')" != "true" ]]
+    then
+        echo "true"
+    else
+        echo "false"
+    fi
 }
 
 is_quic_unreachable() {
 
+    phoenix_debug "Evaluating QUIC reachability"
+
     local value
 
-    value=$(
-        safe_status_field '.quic.reachable'
-    )
+    value=$(safe_status_field '.quic.reachable')
 
     case "$value" in
 
@@ -126,31 +149,7 @@ is_quic_unreachable() {
     esac
 }
 
-is_syncthing_unreachable() {
 
-    local value
-
-    value=$(
-        safe_status_field '.heartbeat.syncthing_ready'
-    )
-
-    [[ "$value" == "true" ]] &&
-        echo "false" ||
-        echo "true"
-}
-
-is_peer_disconnected() {
-
-    local value
-
-    value=$(
-        safe_status_field '.heartbeat.peer_connected'
-    )
-
-    [[ "$value" == "true" ]] &&
-        echo "false" ||
-        echo "true"
-}
 
 # ---------------------------------------------------------
 # Strike Tracking
@@ -226,47 +225,45 @@ main() {
 
     esac
 
-    local stale
     local mesh_bad
     local quic_bad
-    local syncthing_bad
-    local peer_bad
+    local cycle_bad
+    local schema_bad
     local strikes
 
     failover_needed="false"
     reason="none"
 
-    stale=$(is_status_stale)
-    mesh_bad=$(is_mesh_degraded)
+    freshness_bad=$(is_freshness_invalid)
+    mesh_bad=$(is_mesh_unhealthy)
     quic_bad=$(is_quic_unreachable)
-    syncthing_bad=$(is_syncthing_unreachable)
-    peer_bad=$(is_peer_disconnected)
+    cycle_bad=$(is_cycle_invalid)
+    schema_bad=$(is_schema_invalid)
 
-    log "status_stale=${stale}"
-    log "mesh_bad=${mesh_bad}"
-    log "quic_bad=${quic_bad}"
-    log "syncthing_bad=${syncthing_bad}"
-    log "peer_bad=${peer_bad}"
+    phoenix_debug "mesh_bad=${mesh_bad}"
+    phoenix_debug "quic_bad=${quic_bad}"
+    phoenix_debug "cycle_bad=${cycle_bad}"
+    phoenix_debug "schema_bad=${schema_bad}"
 
-    if [[ "$stale" == "true" ]]; then
+    if [[ "$freshness_bad" == "true" ]]; then
+
+        log "[WARN] status_stale"
+    fi
+
+    if [[ "$schema_bad" == "true" ]]; then
 
         failover_needed="true"
-        reason="status_stale"
+        reason="schema_invalid"
+
+    elif [[ "$cycle_bad" == "true" ]]; then
+
+        failover_needed="true"
+        reason="cycle_invalid"
 
     elif [[ "$mesh_bad" == "true" ]]; then
 
         failover_needed="true"
         reason="mesh_degraded"
-
-    elif [[ "$syncthing_bad" == "true" ]]; then
-
-        failover_needed="true"
-        reason="syncthing_unreachable"
-
-    elif [[ "$peer_bad" == "true" ]]; then
-
-        failover_needed="true"
-        reason="peer_disconnected"
 
     elif [[ "$quic_bad" == "true" ]]; then
 
@@ -288,14 +285,14 @@ main() {
         strikes=0
 
     fi
-# Todo  Reconfigure for 2 failed attempts in 120 seconds once we get the rearchitecture figured out
+
     save_failover_state "$strikes"
 
     log "failover_needed=${failover_needed}"
     log "reason=${reason}"
     log "strikes=${strikes}"
 
-    if (( strikes >= 4 )); then
+    if (( strikes >= 2 )); then
 
         clear_failover_state
 
@@ -303,7 +300,7 @@ main() {
 
     else
 
-        log "Failover not triggered (strikes < 4"
+        log "Failover not triggered (strikes < 2)"
 
     fi
 }

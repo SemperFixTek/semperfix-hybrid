@@ -20,7 +20,7 @@
     "peer_device_id_4_SC": "OXFQDIL-5TNBNFX-SWCQOXD-YKI23VN-DAG6MS6-3JNAPOF-ZSPQ4KP-5LHHLAC"
   },
   "phoenix": {
-    "debug": "0",
+    "debug": "1",
     "quic_port": 22001,
     "role_switch_script": "/opt/semperfix/scripts/phoenix-role-switch.sh"
   }
