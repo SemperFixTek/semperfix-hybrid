@@ -116,17 +116,14 @@ validate_cycles() {
         then
 
             log "Cycle mismatch"
-
             log "Expected=${expected}"
-
             log "Actual=${actual}"
-
             log "File=${file}"
 
             return 1
 
         fi
-
+        
     done
 
     return 0
@@ -156,7 +153,6 @@ validate_freshness() {
         fi
 
     done
-
     echo "$freshness"
 }
 
@@ -170,12 +166,10 @@ write_status() {
 
 freshness_valid="true"
 
-if ! freshness_valid=$(validate_freshness); then
-
-    freshness_valid="false"
-
-    log "Freshness validation failed"
-
+if ! freshness_valid=$(validate_freshness);
+    then
+        freshness_valid="false"
+        log "Freshness validation failed"
 fi
 
 #
@@ -191,16 +185,12 @@ for file in \
     "$ACTIVATE_JSON" \
     "$QUIC_JSON" \
     "$SUP_JSON"
+
 do
-
     if ! validate_schema "$file"; then
-
         schema_valid="false"
-
         log "Schema validation failed: $file"
-
     fi
-
 done
 
 #
@@ -208,11 +198,8 @@ done
 #
 
 if [[ "$schema_valid" != "true" ]]; then
-
     log "Fatal schema validation failure"
-
     exit 1
-
 fi
 
 #
@@ -241,13 +228,16 @@ fi
 
     phoenix_write_metadata "$STATUS_FILE" "status"
 
-    json_set_raw "$STATUS_FILE" "node" "$(
-        jq -n \
-            --arg role "$NODE_ROLE" \
-            '{
-                role:$role
-            }'
-    )"
+# TODO Remove this block, it is already written in *metadata* and is only for dashboard compatibility.
+# #### The dashboard should be updated to read from metadata instead of the node block.
+#    json_set_raw "$STATUS_FILE" "node" "$(
+#        jq -n \
+#            --arg role "${NODE_ROLE}" \
+#            '{
+#                role:$role
+#            }'
+#    )"
+#### ------------------------------------------------------
 
     json_set_raw "$STATUS_FILE" "meta" "$(
         jq -n \
