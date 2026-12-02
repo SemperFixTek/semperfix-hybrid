@@ -230,13 +230,13 @@ fi
 
 # TODO Remove this block, it is already written in *metadata* and is only for dashboard compatibility.
 # #### The dashboard should be updated to read from metadata instead of the node block.
-#    json_set_raw "$STATUS_FILE" "node" "$(
-#        jq -n \
-#            --arg role "${NODE_ROLE}" \
-#            '{
-#                role:$role
-#            }'
-#    )"
+    json_set_raw "$STATUS_FILE" "node" "$(
+        jq -n \
+            --arg role "${NODE_ROLE}" \
+            '{
+                role:$role
+            }'
+    )"
 #### ------------------------------------------------------
 
     json_set_raw "$STATUS_FILE" "meta" "$(
