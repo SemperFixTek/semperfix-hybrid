@@ -308,13 +308,11 @@ fi
         --arg handshake "$(safe_field "$SUP_JSON" '.handshake_status')" \
         --arg verify "$(safe_field "$SUP_JSON" '.verify_status')" \
         --arg activate "$(safe_field "$SUP_JSON" '.activate_status')" \
-        --arg failover "$(safe_field "$SUP_JSON" '.failover_status')" \
         --arg mesh "$(safe_field "$SUP_JSON" '.mesh_status')" \
         '{
             handshake_status:$handshake,
             verify_status:$verify,
             activate_status:$activate,
-            failover_status:$failover,
             mesh_status:$mesh
         }'
     )"
