@@ -78,7 +78,6 @@ is_freshness_invalid() {
 
 is_mesh_unhealthy() {
 
-    phoenix_debug "Evaluating mesh health"
 
     local handshake
     local verify
@@ -87,6 +86,10 @@ is_mesh_unhealthy() {
     handshake=$(safe_status_field '.handshake.status')
     verify=$(safe_status_field '.verify.status')
     activate=$(safe_status_field '.activate.status')
+
+    log "handshake=${handshake}"
+    log "verify=${verify}"
+    log "activate=${activate}"
 
     if [[ "$handshake" != "pass" ||
           "$verify"    != "pass" ||
@@ -102,7 +105,7 @@ is_mesh_unhealthy() {
 
 is_cycle_invalid() {
 
-    phoenix_debug "Evaluating cycle validity"
+#    log "Evaluating cycle validity"
 
     if [[ "$(safe_status_field '.meta.cycle_valid')" != "true" ]]
     then
@@ -114,7 +117,7 @@ is_cycle_invalid() {
 
 is_schema_invalid() {
 
-    phoenix_debug "Evaluating schema validity"
+#    log "Evaluating schema validity"
 
     if [[ "$(safe_status_field '.meta.schema_valid')" != "true" ]]
     then
@@ -126,7 +129,7 @@ is_schema_invalid() {
 
 is_quic_unreachable() {
 
-    phoenix_debug "Evaluating QUIC reachability"
+#    log "Evaluating QUIC reachability"
 
     local value
 
@@ -163,6 +166,7 @@ load_failover_state() {
     else
         echo 0
     fi
+#    log "loaded failover state"
 }
 
 save_failover_state() {
@@ -180,6 +184,7 @@ save_failover_state() {
     json_finalize "$FAILOVER_JSON"
 
     /opt/semperfix/scripts/json-perms.sh "$FAILOVER_JSON"
+#    log "Failover state saved"
 }
 
 clear_failover_state() {
@@ -240,10 +245,10 @@ main() {
     cycle_bad=$(is_cycle_invalid)
     schema_bad=$(is_schema_invalid)
 
-    phoenix_debug "mesh_bad=${mesh_bad}"
-    phoenix_debug "quic_bad=${quic_bad}"
-    phoenix_debug "cycle_bad=${cycle_bad}"
-    phoenix_debug "schema_bad=${schema_bad}"
+    log "mesh_bad=${mesh_bad}"
+    log "quic_bad=${quic_bad}"
+    log "cycle_bad=${cycle_bad}"
+    log "schema_bad=${schema_bad}"
 
     if [[ "$freshness_bad" == "true" ]]; then
 
