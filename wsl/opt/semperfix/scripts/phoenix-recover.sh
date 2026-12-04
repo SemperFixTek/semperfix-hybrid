@@ -2,12 +2,12 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Recover
-# Version: Phoenix v2.1.1
+# Version: Phoenix v2.2
 # Component: phoenix-recover
 # Role: Controller / Responder / Observer (role-aware)
-# Refactor: 2026-11-09 — v2.1 → v2.1.1 role model upgrade
+# Refactor: 2026-11-09 — v2.1 → v2.2 role model upgrade
 # Maintainer: SemperFix Automation (Bruce)
-# Audit Refactor: 2026-11-09
+# Audit Refactor: 2026-12-02
 # =====================================================================
 
 set -euo pipefail
@@ -43,7 +43,7 @@ log() {
 exec 200>"$LOCKFILE"
 
 flock -n 200 || {
-    log "Recover already running"
+    log "Recovery already running"
     exit 0
 }
 
@@ -55,64 +55,104 @@ safe_status_field() {
 
     local expression="$1"
 
-    jq -r "${expression} // \"unknown\"" \
-        "$STATUS_JSON" 2>/dev/null || echo "unknown"
+    jq -r "${expression} // \"unknown\"" "$STATUS_JSON" 2>/dev/null || echo "unknown"
 }
 
 # ---------------------------------------------------------
 # Status Freshness
 # ---------------------------------------------------------
 
-is_status_stale() {
+is_freshness_invalid() {
 
-    local ts
-
-    ts=$(jq -r '.meta.timestamp // empty' "$STATUS_JSON" 2>/dev/null || true)
-
-    [[ -z "$ts" ]] && {
+    if [[ "$(safe_status_field '.meta.freshness_valid')" != "true" ]]
+    then
         echo "true"
-        return
-    }
-
-    local now
-    local epoch_ts
-
-    now=$(date +%s)
-    epoch_ts=$(date -d "$ts" +%s 2>/dev/null || echo 0)
-
-    (( now - epoch_ts > 90 )) &&
-        echo "true" ||
+    else
         echo "false"
+    fi
 }
 
 # ---------------------------------------------------------
-# Recovery Health Checks
+# Aggregated Health Checks
 # ---------------------------------------------------------
 
-recovery_ready() {
+is_mesh_unhealthy() {
 
-    local mesh_ok
-    local api_ok
-    local peer_connected
-    local syncthing_ready
-    local quic_ok
-    local failover_state
 
-    mesh_ok=$(safe_status_field '.mesh.mesh_ok')
-    api_ok=$(safe_status_field '.heartbeat.api_ok')
-    peer_connected=$(safe_status_field '.heartbeat.peer_connected')
-    syncthing_ready=$(safe_status_field '.heartbeat.syncthing_ready')
-    quic_ok=$(safe_status_field '.heartbeat.quic_ok')
-    failover_state=$(safe_status_field '.failover.state')
+    local handshake
+    local verify
+    local activate
 
-    [[ "$mesh_ok" == "true" &&
-       "$api_ok" == "true" &&
-       "$peer_connected" == "true" &&
-       "$syncthing_ready" == "true" &&
-       "$quic_ok" == "true" &&
-       "$failover_state" == "not_needed"
+    handshake=$(safe_status_field '.handshake.status')
+    verify=$(safe_status_field '.verify.status')
+    activate=$(safe_status_field '.activate.status')
+
+#    log "handshake=${handshake}"
+#    log "verify=${verify}"
+#    log "activate=${activate}"
+
+    if [[ "$handshake" != "pass" ||
+          "$verify"    != "pass" ||
+          "$activate"  != "pass"
     ]]
+    then
+        echo "true"
+    else
+        echo "false"
+    fi
 }
+
+
+is_cycle_valid() {
+
+#    log "Evaluating cycle validity"
+
+    if [[ "$(safe_status_field '.meta.cycle_valid')" != "true" ]]
+    then
+        echo "true"
+    else
+        echo "false"
+    fi
+}
+
+is_schema_invalid() {
+
+#    log "Evaluating schema validity"
+
+    if [[ "$(safe_status_field '.meta.schema_valid')" != "true" ]]
+    then
+        echo "true"
+    else
+        echo "false"
+    fi
+}
+
+is_quic_unreachable() {
+
+#    log "Evaluating QUIC reachability"
+
+    local value
+
+    value=$(safe_status_field '.quic.reachable')
+
+    case "$value" in
+
+        true)
+            echo "false"
+            ;;
+
+        false)
+            echo "true"
+            ;;
+
+        *)
+            echo "unknown"
+            ;;
+
+    esac
+}
+
+
 
 # ---------------------------------------------------------
 # Strike Tracking
@@ -123,12 +163,10 @@ load_recovery_state() {
     if [[ -f "$RECOVER_JSON" ]]; then
 
         jq -r '.recovery_strikes // 0' "$RECOVER_JSON" 2>/dev/null || echo 0
-
     else
-
         echo 0
-
     fi
+#    log "loaded recovery state"
 }
 
 save_recovery_state() {
@@ -139,13 +177,14 @@ save_recovery_state() {
 
     json_set "$RECOVER_JSON" "timestamp" "$(date -Iseconds)"
     json_set "$RECOVER_JSON" "node_role" "$NODE_ROLE"
-    json_set "$RECOVER_JSON" "recovery_ready" "$RECOVERY_READY"
-    json_set "$RECOVER_JSON" "reason" "$RECOVERY_REASON"
+    json_set "$RECOVER_JSON" "recovery_needed" "$recovery_needed"
+    json_set "$RECOVER_JSON" "reason" "$reason"
     json_set "$RECOVER_JSON" "recovery_strikes" "$strikes"
 
     json_finalize "$RECOVER_JSON"
 
     /opt/semperfix/scripts/json-perms.sh "$RECOVER_JSON"
+#    log "Recovery state saved"
 }
 
 clear_recovery_state() {
@@ -154,7 +193,7 @@ clear_recovery_state() {
 
     json_set "$RECOVER_JSON" "timestamp" "$(date -Iseconds)"
     json_set "$RECOVER_JSON" "node_role" "$NODE_ROLE"
-    json_set "$RECOVER_JSON" "recovery_ready" "false"
+    json_set "$RECOVER_JSON" "recovery_needed" "false"
     json_set "$RECOVER_JSON" "reason" "none"
     json_set "$RECOVER_JSON" "recovery_strikes" "0"
 
@@ -163,15 +202,11 @@ clear_recovery_state() {
     /opt/semperfix/scripts/json-perms.sh "$RECOVER_JSON"
 }
 
-# ---------------------------------------------------------
-# Recovery Action
-# ---------------------------------------------------------
-
 trigger_recovery() {
 
-    log "Recovery triggered"
+    echo ' /opt/semperfix/scripts/phoenix-role-switch.sh "MASTERZERO-DEGRADED" '
 
-    "$ROLE_SWITCH_SCRIPT" MASTERZERO-ACTIVE
+    log "Recovery triggered: role switched to MASTERZERO-DEGRADED"
 }
 
 # ---------------------------------------------------------
@@ -180,34 +215,85 @@ trigger_recovery() {
 
 main() {
 
-    [[ "$NODE_ROLE" == "MASTERZERO-RECOVER" ]] || {
+    case "$NODE_ROLE" in
 
-        log "Recovery disabled for role=${NODE_ROLE}"
-        exit 0
-    }
+        MASTERZERO-ACTIVE)
 
-    local stale
+            log "MASTERZERO-ACTIVE evaluating recovery"
+            ;;
+
+        *)
+
+            log "Recovery disabled for role=${NODE_ROLE}"
+            exit 0
+            ;;
+
+    esac
+
+    local mesh_bad
+    local quic_bad
+    local cycle_bad
+    local schema_bad
     local strikes
 
-    RECOVERY_READY="false"
-    RECOVERY_REASON="none"
+    recovery_needed="false"
+    reason="none"
 
-    stale=$(is_status_stale)
 
-    if [[ "$stale" == "true" ]]; then
+    freshness_bad=$(is_freshness_invalid)
+    schema_bad=$(is_schema_invalid)
+    cycle_bad=$(is_cycle_valid)
+    mesh_bad=$(is_mesh_unhealthy)
+    quic_bad=$(is_quic_unreachable)
+    
+    log "schema_bad=${schema_bad}"
+    log "cycle_bad=${cycle_bad}"
+    log "mesh_bad=${mesh_bad}"
+    log "quic_bad=${quic_bad}"
 
-        RECOVERY_REASON="status_stale"
+    if [[ "$freshness_bad" == "true" ]]; then
 
-    elif recovery_ready; then
+        log "[WARN] status_stale"
+    fi
 
-        RECOVERY_READY="true"
-        RECOVERY_REASON="mesh_healthy"
+    if [[ "$schema_bad" == "true" ]]; then
+
+        recovery_needed="false"
+        reason="schema_invalid"
+
+    elif [[ "$cycle_bad" == "true" ]]; then
+
+        recovery_needed="false"
+        reason="cycle_invalid"
+
+    elif [[ "$mesh_bad" == "true" ]]; then
+
+        recovery_needed="false"
+        reason="mesh_degraded"
+
+    elif [[ "$quic_bad" == "true" ]]; then
+
+        recovery_needed="false"
+        reason="quic_unreachable"
+
+    fi
+
+    if [[ "$schema_bad" != "true" &&
+            "$cycle_bad"  != "true" &&
+            "$mesh_bad"   != "true" &&
+            "$quic_bad"   != "true" ]]; then
+
+        recovery_needed="true"
+
+    else
+
+        recovery_needed="false"
 
     fi
 
     strikes=$(load_recovery_state)
 
-    if [[ "$RECOVERY_READY" == "true" ]]; then
+    if [[ "$recovery_needed" == "true" ]]; then
 
         strikes=$((strikes + 1))
 
@@ -221,15 +307,11 @@ main() {
 
     save_recovery_state "$strikes"
 
-    log "recovery_ready=${RECOVERY_READY}"
-    log "reason=${RECOVERY_REASON}"
+    log "recovery_needed=${recovery_needed}"
+    log "reason=${reason}"
     log "strikes=${strikes}"
 
-    #
-    # Require 2 consecutive healthy evaluations
-    #
-
-    if (( strikes >= 1 )); then
+    if (( strikes >= 2 )); then
 
         clear_recovery_state
 
