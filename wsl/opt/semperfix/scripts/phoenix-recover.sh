@@ -4,7 +4,7 @@
 # Phoenix Automation Suite — Recover
 # Version: Phoenix v2.2
 # Component: phoenix-recover
-# Role: Controller / Responder / Observer (role-aware)
+# Role: Consumer (role-aware)
 # Refactor: 2026-11-09 — v2.1 → v2.2 role model upgrade
 # Maintainer: SemperFix Automation (Bruce)
 # Audit Refactor: 2026-12-02
@@ -204,9 +204,9 @@ clear_recovery_state() {
 
 trigger_recovery() {
 
-    echo ' /opt/semperfix/scripts/phoenix-role-switch.sh "MASTERZERO-DEGRADED" '
+    /opt/semperfix/scripts/phoenix-role-switch.sh "MASTERZERO-ACTIVE"
 
-    log "Recovery triggered: role switched to MASTERZERO-DEGRADED"
+    log "Recovery triggered: role switched to MASTERZERO-ACTIVE"
 }
 
 # ---------------------------------------------------------
