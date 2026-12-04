@@ -87,9 +87,9 @@ is_mesh_unhealthy() {
     verify=$(safe_status_field '.verify.status')
     activate=$(safe_status_field '.activate.status')
 
-    log "handshake=${handshake}"
-    log "verify=${verify}"
-    log "activate=${activate}"
+#    log "handshake=${handshake}"
+#    log "verify=${verify}"
+#    log "activate=${activate}"
 
     if [[ "$handshake" != "pass" ||
           "$verify"    != "pass" ||

@@ -238,8 +238,8 @@ case "$NEW_ROLE" in
 
         start_common_controller_units
 
-        start_units \
-            semperfix-phoenix-recover.timer
+#        start_units \
+#            semperfix-phoenix-recover.timer
         ;;
 
     SECONDARY-ACTIVE)

@@ -203,10 +203,10 @@ clear_recovery_state() {
 }
 
 trigger_recovery() {
-
+    clear_recovery_state
     /opt/semperfix/scripts/phoenix-role-switch.sh "MASTERZERO-ACTIVE"
 
-    log "Recovery triggered: role switched to MASTERZERO-ACTIVE"
+    log "Recovery triggered: strikes zeroed and role switched to MASTERZERO-ACTIVE"
 }
 
 # ---------------------------------------------------------
@@ -217,9 +217,9 @@ main() {
 
     case "$NODE_ROLE" in
 
-        MASTERZERO-ACTIVE)
+        MASTERZERO-RECOVER)
 
-            log "MASTERZERO-ACTIVE evaluating recovery"
+            log "MASTERZERO-RECOVER evaluating recovery"
             ;;
 
         *)
@@ -312,8 +312,6 @@ main() {
     log "strikes=${strikes}"
 
     if (( strikes >= 2 )); then
-
-        clear_recovery_state
 
         trigger_recovery
 

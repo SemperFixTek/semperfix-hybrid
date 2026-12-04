@@ -84,6 +84,10 @@ run_failover() {
     /opt/semperfix/scripts/phoenix-failover.sh || true
 }
 
+run_recovery() {
+    /opt/semperfix/scripts/phoenix-recover.sh || true
+}
+
 
 # ------------------------------------------------------------
 # Helpers
@@ -343,6 +347,14 @@ main() {
             log "Running failover evaluation"
 
             run_failover
+
+            ;;
+
+        MASTERZERO-RECOVER)
+
+            log "Running recover evaluation"
+
+            run_recovery
 
             ;;
 
