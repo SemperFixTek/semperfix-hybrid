@@ -4,8 +4,8 @@
 # Phoenix Automation Suite — Status Writer
 # Version: Phoenix v2.2
 # Component: wsl-phoenix-status-write
-# Role: All roles (controller/responder/offsite)
-# Refactor: 2026-11-26 — v2.1 → v2.2 rearchitecture
+# Role: Aggregator (role-agnostic)
+# Refactor: 2026-11-26 — v2.1 → v2.2 re-architecture
 # Maintainer: SemperFix Automation (Bruce)
 #
 # Philosophy:

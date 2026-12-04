@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Failover
-# Version: Phoenix v2.1
+# Version: Phoenix v2.2
 # Component: phoenix-failover
-# Role: Controller / Responder / Observer (role-aware)
-# Refactor: 2026-11-09 — v2.1 → v2.1.1 role model upgrade
+# Role: Consumer (role-aware)
+# Refactor: 2026-12-04 — v2.1.1 → v2.2 compliance update
 # Maintainer: SemperFix Automation (Bruce)
 # Audit 2026-11-09
 # =====================================================================

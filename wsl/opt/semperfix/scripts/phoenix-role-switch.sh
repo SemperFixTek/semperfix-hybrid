@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Role Switch
-# Version: Phoenix v2.1
+# Version: Phoenix v2.1.1
 # Component: phoenix-role-switch
-# Role: Controller / Responder / Observer (role-aware)
-# Refactor: 2026-10-21 — v2.0 → v2.1 role model upgrade
+# Role: Controller (role-aware)
+# Refactor: 2026-12-04 — v2.1 → v2.1.1 role model upgrade
 # Maintainer: SemperFix Automation (Bruce)
 # Audit 2026-11-04
 # =====================================================================

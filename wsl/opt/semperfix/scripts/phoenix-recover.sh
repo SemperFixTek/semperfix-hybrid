@@ -5,7 +5,7 @@
 # Version: Phoenix v2.2
 # Component: phoenix-recover
 # Role: Consumer (role-aware)
-# Refactor: 2026-11-09 — v2.1 → v2.2 role model upgrade
+# Refactor: 2026-12-04 — v2.1 → v2.2 compliance update
 # Maintainer: SemperFix Automation (Bruce)
 # Audit Refactor: 2026-12-02
 # =====================================================================
