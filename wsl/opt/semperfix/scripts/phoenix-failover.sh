@@ -204,8 +204,9 @@ clear_failover_state() {
 
 trigger_failover() {
 
+    clear_failover_state
     /opt/semperfix/scripts/phoenix-role-switch.sh "MASTERZERO-DEGRADED"
-
+    
     log "Failover triggered: role switched to MASTERZERO-DEGRADED"
 }
 
@@ -298,8 +299,6 @@ main() {
     log "strikes=${strikes}"
 
     if (( strikes >= 2 )); then
-
-        clear_failover_state
 
         trigger_failover
 
