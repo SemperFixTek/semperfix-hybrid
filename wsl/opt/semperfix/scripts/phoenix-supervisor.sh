@@ -267,7 +267,9 @@ main() {
     log "mesh_status=${mesh_status}"
     
     json_init "$SUP_FILE"
+    
     phoenix_write_metadata "$SUP_FILE" "supervisor"
+    
     json_set "$SUP_FILE" "supervisor_cycle" "$SUPERVISOR_CYCLE"
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
@@ -275,13 +277,58 @@ main() {
     json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
     json_set "$SUP_FILE" "quic_status" "$quic_status"
     json_set "$SUP_FILE" "mesh_status" "$mesh_status"
+    
     json_finalize "$SUP_FILE"
-
     /opt/semperfix/scripts/json-perms.sh "$SUP_FILE"
 
     log "Supervisor state written to $SUP_FILE"
 
     /opt/semperfix/scripts/phoenix-status-write.sh
+
+    validate_status_publication() {
+
+        local cycle
+        local schema
+        local freshness
+
+        [[ -f "${STATE_DIR}/phoenix-status.json" ]] || {
+            log "Status file missing"
+            return 1
+        }
+
+        cycle=$(
+            jq -r '.meta.cycle_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        schema=$(
+            jq -r '.meta.schema_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        freshness=$(
+            jq -r '.meta.freshness_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        if [[ "$schema" != "true" ]]; then
+            log "Status schema invalid"
+            return 1
+
+        fi
+
+        if [[ "$cycle" != "true" ]]; then
+            log "Status cycle invalid"
+            return 1
+
+        fi
+
+        if [[ "$freshness" != "true" ]]; then
+            log "Status freshness invalid"
+        fi
+
+        return 0
+}
 
     log "phoenix-status-write.sh executed"
 
