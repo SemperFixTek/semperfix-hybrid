@@ -186,6 +186,7 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-dashboard.service
     semperfix-network-normalizer.service
     semperfix-inotify-monitor.service
+    semperfix-quic-responder.service
     semperfix-phoenix-supervisor.timer
     semperfix-state-mirror-secondary.timer
 )
@@ -200,11 +201,10 @@ case "$NEW_ROLE" in
 
     MASTERZERO-ACTIVE)
         stop_units \
-            semperfix-quic-responder.service \
             semperfix-phoenix-promote.timer \
             semperfix-phoenix-recover.timer \
+            semperfix-phoenix-descalate.timer \
             semperfix-state-export-windows.timer \
-            semperfix-phoenix-descalate.timer 
 
         start_common_controller_units
 
@@ -215,7 +215,6 @@ case "$NEW_ROLE" in
     MASTERZERO-DEGRADED)
         stop_units \
             semperfix-phoenix-failover.timer \
-            semperfix-quic-responder.service \
             semperfix-phoenix-promote.timer \
             semperfix-phoenix-recover.timer \
             semperfix-state-export-windows.timer \
@@ -231,7 +230,6 @@ case "$NEW_ROLE" in
         stop_units \
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-descalate.timer \
-            semperfix-quic-responder.service \
             semperfix-phoenix-promote.timer \
             semperfix-state-export-windows.timer \
             
@@ -245,7 +243,6 @@ case "$NEW_ROLE" in
     SECONDARY-ACTIVE)
         stop_units \
             semperfix-phoenix-failover.timer \
-            semperfix-quic-responder.service \
             semperfix-phoenix-promote.timer \
             semperfix-phoenix-recover.timer \
             semperfix-state-export-windows.timer
@@ -261,9 +258,7 @@ case "$NEW_ROLE" in
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-recover.timer \
             semperfix-phoenix-descalate.timer \
-            semperfix-phoenix-supervisor.timer \
             semperfix-quic-client.timer \
-            semperfix-state-mirror-secondary.timer \
             semperfix-dashboard.service
 
         start_units \
@@ -271,7 +266,8 @@ case "$NEW_ROLE" in
             semperfix-network-normalizer.service \
             semperfix-inotify-monitor.service \
             semperfix-quic-responder.service \
-            semperfix-state-export-windows.timer
+            semperfix-state-export-windows.timer \
+            semperfix-phoenix-supervisor.timer
         ;;
 
     OFFSITE)
@@ -279,7 +275,6 @@ case "$NEW_ROLE" in
             semperfix-dashboard.service \
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-recover.timer \
-            semperfix-phoenix-recover.service \
             semperfix-phoenix-descalate.timer \
             semperfix-phoenix-promote.timer \
             semperfix-quic-responder.service \
