@@ -40,12 +40,8 @@ flock -n 200 || {
 
 fetch_status() {
 
-    curl -s \
-        --connect-timeout 2 \
-        --max-time 5 \
-        -H "X-API-Key: ${API_KEY}" \
-        "${API_URL}/system/status" ||
-        echo "{}"
+    curl -s --connect-timeout 2 --max-time 5 \
+        -H "X-API-Key: ${API_KEY}" "${API_URL}/system/status" || echo "{}"
 }
 
 STATUS_JSON_CACHE="$(fetch_status)"
@@ -56,10 +52,7 @@ STATUS_JSON_CACHE="$(fetch_status)"
 
 check_heartbeat_ok() {
 
-    if jq -e \
-        '.myID != null' \
-        <<< "$STATUS_JSON_CACHE" \
-        >/dev/null 2>&1
+    if jq -e '.myID != null' <<< "$STATUS_JSON_CACHE" >/dev/null 2>&1
     then
 
         echo "pass"
