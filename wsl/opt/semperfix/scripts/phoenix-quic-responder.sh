@@ -21,14 +21,6 @@ source /opt/semperfix/scripts/phoenix-core.sh
 
 phoenix_init
 
-case "$NODE_ROLE" in
-    SECONDARY-PASSIVE)
-        ;;
-    *)
-        exit 0
-        ;;
-esac
-
 PORT="${PHOENIX_QUIC_PORT}"
 
 LOGFILE="${LOG_DIR}/phoenix-quic-responder.log"
