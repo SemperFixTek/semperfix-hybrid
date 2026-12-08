@@ -257,13 +257,9 @@ fi
 
     json_set_raw "$STATUS_FILE" "heartbeat" "$(
         jq -n \
-        --arg api_ok "$(safe_field "$HB_JSON" '.api_ok')" \
         --arg syncthing_ready "$(safe_field "$HB_JSON" '.syncthing_ready')" \
-        --arg heartbeat_status "$(safe_field "$HB_JSON" '.heartbeat_status')" \
         '{
-            api_ok:$api_ok,
-            syncthing_ready:$syncthing_ready,
-            heartbeat_status:$heartbeat_status
+            syncthing_ready:$syncthing_ready
         }'
     )"
 
@@ -308,12 +304,10 @@ fi
         --arg handshake "$(safe_field "$SUP_JSON" '.handshake_status')" \
         --arg verify "$(safe_field "$SUP_JSON" '.verify_status')" \
         --arg activate "$(safe_field "$SUP_JSON" '.activate_status')" \
-        --arg mesh "$(safe_field "$SUP_JSON" '.mesh_status')" \
         '{
             handshake_status:$handshake,
             verify_status:$verify,
             activate_status:$activate,
-            mesh_status:$mesh
         }'
     )"
 
