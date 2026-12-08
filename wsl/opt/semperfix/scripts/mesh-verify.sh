@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Mesh Verify
-# Version: Phoenix v2.1
+# Version: Phoenix v2.2
 # Component: phoenix-mesh-verify
-# Role: Responder / Observer (role-aware)
-# Refactor: 2026-11-05 — v2.0 → v2.1 role model upgrade
+# Role: Responder / Observer (role-agnostic)
+# Refactor: 2026-12-08 — v2.0 → v2.2 role model upgrade
 # Maintainer: SemperFix Automation (Bruce)
 # Audit 2026-11-05
 # =====================================================================
@@ -16,201 +16,199 @@ umask 002
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
-# Load Phoenix core + JSON helpers
 # shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-core.sh
 # shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-json.sh
+
 phoenix_init
 
 LOGFILE="${LOG_DIR}/mesh-verify.log"
 JSON_OUT="${STATE_DIR}/mesh-verify.json"
-LOCKFILE=/run/lock/mesh-verify.lock
+LOCKFILE="/run/lock/mesh-verify.lock"
+
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
 
 mkdir -p "$(dirname "$LOCKFILE")"
 
-log() { phoenix_log_file "INFO" "$*"; }
+log() {
+    phoenix_log_file "INFO" "$*"
+}
 
 exec 200>"$LOCKFILE"
 
 flock -n 200 || {
-    log "[WARN] Another mesh-verify is already running"
+    log "Verify already running"
     exit 0
 }
 
-
+# ------------------------------------------------------------
+# API Helper
+# ------------------------------------------------------------
 
 api_get() {
 
     local endpoint="$1"
 
     curl -s --connect-timeout 2 --max-time 5 \
-         -H "X-API-Key: ${API_KEY}" "${API_URL}/${endpoint}"
+        -H "X-API-Key: ${API_KEY}" "${API_URL}/${endpoint}"
 }
 
+# ------------------------------------------------------------
+# Peer Connectivity
+# ------------------------------------------------------------
+
 verify_connections() {
-    log "Checking Syncthing connection matrix"
+
+    log "Checking peer connectivity"
 
     local matrix
-    matrix=$(api_get "system/connections" || echo "{}")
+
+    matrix=$(
+        api_get "system/connections" || echo "{}"
+    )
 
     printf "%s\n" "$matrix" >> "$LOGFILE"
 
     local connected
-    connected=$(jq -r '.connections | length > 0' <<< "$matrix" 2>/dev/null || echo "false")
 
-    if [[ "$connected" == "true" ]]; then
-        log "At least one peer is connected"
+    connected=$(
+        jq -r ".connections.\"${PEER_DEVICE_ID}\".connected // false" \
+        <<< "$matrix" 2>/dev/null || echo false
+    )
+
+    if [[ "$connected" == "true" ]]
+    then
+
         json_set "$JSON_OUT" "peer_connected" "true"
+
         return 0
-    else
-        log "No peers connected"
-        json_set "$JSON_OUT" "peer_connected" "false"
-        return 1
+
     fi
+
+    json_set "$JSON_OUT" "peer_connected" "false"
+
+    return 1
 }
+
+# ------------------------------------------------------------
+# Device Validation
+# ------------------------------------------------------------
 
 verify_device_ids() {
-    log "Checking device ID list"
 
-    local devices
-    devices=$(api_get "system/status")
+    log "Checking local device identity"
 
-    printf "%s\n" "$devices" >> "$LOGFILE"
+    local status
 
-    local has_id
-    has_id=$(jq -r '.myID != null' <<< "$devices" 2>/dev/null || echo "false")
+    status=$(
+        api_get "system/status"
+    )
 
-    if [[ "$has_id" == "true" ]]; then
-        log "Device ID present"
+    printf "%s\n" "$status" >> "$LOGFILE"
+
+    if jq -e '.myID != null' >/dev/null 2>&1 <<< "$status"
+    then
+
         json_set "$JSON_OUT" "device_id_present" "true"
+
         return 0
-    else
-        log "Device ID missing"
-        json_set "$JSON_OUT" "device_id_present" "false"
-        return 1
+
     fi
+
+    json_set "$JSON_OUT" "device_id_present" "false"
+
+    return 1
 }
 
+# ------------------------------------------------------------
+# Folder Validation
+# ------------------------------------------------------------
+
 verify_folders() {
+
     log "Checking folder health"
 
     local folders
-    folders=$(api_get "stats/folder")
+
+    folders=$(
+        api_get "stats/folder" || echo "{}"
+    )
 
     printf "%s\n" "$folders" >> "$LOGFILE"
 
-    local all_idle
-    all_idle=$(jq -r 'type == "object"' <<< "$folders" 2>/dev/null || echo false)
-    if [[ "$all_idle" == "true" ]]; then
-        log "Folders idle and healthy"
-        json_set "$JSON_OUT" "folder_health" "healthy"
-        return 0
-    else
-        log "Folders not idle"
-        json_set "$JSON_OUT" "folder_health" "not_idle"
-        return 0
+    if ! jq -e 'type == "object"' >/dev/null 2>&1 <<< "$folders"
+    then
+
+        json_set "$JSON_OUT" "folder_health" "unhealthy"
+
+        return 1
+
     fi
+
+    if [[ "$(jq 'length' <<< "$folders")" -eq 0 ]]
+    then
+
+        json_set "$JSON_OUT" "folder_health" "unhealthy"
+
+        return 1
+
+    fi
+
+    json_set "$JSON_OUT" "folder_health" "healthy"
+
+    return 0
 }
 
+# ------------------------------------------------------------
+# Main
+# ------------------------------------------------------------
+
 main() {
-    log "Starting Phoenix Mesh Verify for role: ${NODE_ROLE}"
+
+    log "Starting Phoenix Mesh Verify"
 
     json_init "$JSON_OUT"
-    
+
     phoenix_write_metadata "$JSON_OUT" "verify"
 
     json_set "$JSON_OUT" "api_url" "$API_URL"
 
+    local connection_status="fail"
+    local device_status="fail"
+    local folder_status="unhealthy"
+
+    verify_connections &&
+        connection_status="pass"
+
+    verify_device_ids &&
+        device_status="pass"
+
+    verify_folders &&
+        folder_status="healthy"
+
     local verify_status="fail"
 
-    case "$NODE_ROLE" in
+    if [[ "$connection_status" == "pass" &&
+          "$device_status" == "pass" &&
+          "$folder_status" == "healthy"
+    ]]
+    then
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
-            log "${NODE_ROLE} performing full mesh verification"
-            local connection_status=fail
-            local device_status=fail
+        verify_status="pass"
 
-            if verify_connections; then
-                connection_status=pass
-            fi
-
-            if verify_device_ids; then
-                device_status=pass
-            fi
-
-            verify_folders
-
-            if [[ "$connection_status" == "pass" &&
-                "$device_status" == "pass" ]]; then
-                verify_status="pass"
-            else
-                verify_status="fail"
-            fi
-            ;;
-
-        SECONDARY-ACTIVE)
-            log "SECONDARY-ACTIVE performing full mesh verification (controller mode)"
-            local connection_status=fail
-            local device_status=fail
-
-            if verify_connections; then
-                connection_status=pass
-            fi
-
-            if verify_device_ids; then
-                device_status=pass
-            fi
-
-            verify_folders
-
-            if [[ "$connection_status" == "pass" &&
-                "$device_status" == "pass" ]]; then
-                verify_status="pass"
-            else
-                verify_status="fail"
-            fi
-            ;;
-
-        SECONDARY-PASSIVE)
-            log "SECONDARY-PASSIVE — verification telemetry only"
-            verify_device_ids
-            json_set "$JSON_OUT" "peer_connected" "not_applicable"
-            json_set "$JSON_OUT" "folder_health" "not_applicable"
-            if verify_device_ids; then
-                verify_status="pass"
-            else
-                verify_status="fail"
-            fi
-            ;;
-
-        OFFSITE)
-            log "OFFSITE performing limited mesh verification"
-            verify_device_ids
-            json_set "$JSON_OUT" "peer_connected" "not_applicable"
-            json_set "$JSON_OUT" "folder_health" "not_applicable"
-            if verify_device_ids; then
-                verify_status="pass"
-            else
-                verify_status="fail"
-            fi
-            ;;
-
-        *)
-            log "Unknown node role: ${NODE_ROLE}"
-            json_set "$JSON_OUT" "error" "invalid_node_role"
-            verify_status="fail"
-            ;;
-    esac
+    fi
 
     json_set "$JSON_OUT" "verify_status" "$verify_status"
 
-    log "Mesh verification complete"
     json_finalize "$JSON_OUT"
 
     /opt/semperfix/scripts/json-perms.sh "$JSON_OUT"
+
+    log "verify_status=${verify_status}"
+
+    log "Verify written to ${JSON_OUT}"
 }
 
 main "$@"
