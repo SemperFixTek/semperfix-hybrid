@@ -37,7 +37,7 @@ log() {
 # ------------------------------------------------------------
 
 case "$NODE_ROLE" in
-    MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE)
+    MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE|SECONDARY-PASSIVE)
 
         log "QUIC client enabled for role: ${NODE_ROLE}"
         ;;
