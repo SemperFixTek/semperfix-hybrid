@@ -1,3 +1,15 @@
+#!/usr/bin/env bash
+
+# =====================================================================
+# Phoenix Automation Suite — heartbeat
+# Version: Phoenix v2.2
+# Component: phoenix-heartbeat
+# Role: Consumer (role-agnostic)
+# Refactor: 2026-12-08 — v2.1 → v2.2 compliance update
+# Maintainer: SemperFix Automation (Bruce)
+# Audit Refactor: 2026-12-02
+# =====================================================================
+
 set -euo pipefail
 
 umask 002
