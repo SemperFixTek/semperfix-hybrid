@@ -95,7 +95,7 @@ export_active() {
 
 case "$ROLE" in
     SECONDARY-PASSIVE)
-        export_passive
+        export_active
         ;;
     SECONDARY-ACTIVE)
         export_active
