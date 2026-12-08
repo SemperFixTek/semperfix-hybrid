@@ -105,20 +105,6 @@ activate_controller() {
     return 0
 }
 
-# ------------------------------------------------------------
-# Passive Activation
-# ------------------------------------------------------------
-
-activate_passive() {
-
-    log "Passive activation role"
-
-    json_set "$JSON_OUT" "activation_role" "SECONDARY-PASSIVE"
-
-    json_set "$JSON_OUT" "activate_status" "not_applicable"
-
-    json_set "$JSON_OUT" "quic_activation_sent" "not_applicable"
-}
 
 # ------------------------------------------------------------
 # Offsite
@@ -153,16 +139,8 @@ main() {
 
     case "$NODE_ROLE" in
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE|SECONDARY-PASSIVE)
             activate_controller
-            ;;
-
-        SECONDARY-ACTIVE)
-            activate_controller
-            ;;
-
-        SECONDARY-PASSIVE)
-            activate_passive
             ;;
 
         OFFSITE)
