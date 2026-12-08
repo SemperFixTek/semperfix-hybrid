@@ -4,6 +4,10 @@
 # Phoenix Automation Suite — Mesh Activate
 # Version: Phoenix v2.2
 # Component: mesh-activate
+# Role: Responder / Observer (role‑agnostic)
+# Refactor: 2026-12-07 — v2.1 → v2.2 role agnostic
+# Maintainer: SemperFix Automation (Bruce)     
+# Audit 2026-11-07
 # =====================================================================
 
 set -euo pipefail
@@ -12,7 +16,9 @@ umask 002
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
+# shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-core.sh
+# shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-json.sh
 
 phoenix_init
@@ -21,6 +27,7 @@ LOGFILE="${LOG_DIR}/mesh-activate.log"
 JSON_OUT="${STATE_DIR}/mesh-activate.json"
 LOCKFILE="/run/lock/mesh-activate.lock"
 
+# shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
 
 mkdir -p "$(dirname "$LOCKFILE")"
@@ -48,7 +55,7 @@ api_available() {
 
     curl -s --connect-timeout 2 \
         --max-time 5 -H "X-API-Key: ${API_KEY}" \
-        "${API_URL}/system/ping" | grep -qi pong
+        "${API_URL}/system/ping" | grep -i pong >/dev/null
 }
 
 send_activation_probe() {
