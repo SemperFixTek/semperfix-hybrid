@@ -84,6 +84,10 @@ run_failover() {
     /opt/semperfix/scripts/phoenix-failover.sh || true
 }
 
+run_descalate() {
+    /opt/semperfix/scripts/phoenix-descalate.sh || true
+}
+
 run_recovery() {
     /opt/semperfix/scripts/phoenix-recover.sh || true
 }
@@ -153,7 +157,7 @@ main() {
 
     case "$ROLE" in
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE|SECONDARY-PASSIVE)
 
             log "$ROLE performing full supervisor cycle"
 
@@ -187,53 +191,15 @@ main() {
                 read_state_value "${STATE_DIR}/quic-client-status.json" "quic_status"
             )
 
-            run_mesh_status
-            validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
-            mesh_status=$(
-                read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
-            )
-            
-
-            
-
-            ;;
-
-        SECONDARY-ACTIVE)
-
-            log "SECONDARY-ACTIVE performing promoted cycle"
-
-            run_verify
-
-            verify_status=$(
-                read_state_value "${STATE_DIR}/mesh-verify.json" "verify_status"
-            )
-
-            run_activate
-
-            activate_status=$(
-                read_state_value "${STATE_DIR}/mesh-activate.json" "activate_status"
-            )
-
+            #run_mesh_status
+            #validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
+            #mesh_status=$(
+            #    read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
+            #)
             
             ;;
 
-        SECONDARY-PASSIVE)
-
-            log "SECONDARY-PASSIVE supervisor telemetry"
-
-            run_handshake
-
-            handshake_status=$(
-                read_state_value \
-                    "${STATE_DIR}/mesh-handshake.json" "handshake_status"
-            )
-
-            verify_status="not_applicable"
-            activate_status="not_applicable"
-
-
-            ;;
-
+        
         OFFSITE)
 
             log "OFFSITE limited supervisor cycle"
@@ -347,6 +313,14 @@ main() {
             log "Running failover evaluation"
 
             run_failover
+
+            ;;
+
+        MASTERZERO-DEGRADED)
+
+            log "Running descalate evaluation"
+
+            run_descalate
 
             ;;
 
