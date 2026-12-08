@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Mesh Handshake
-# Version: Phoenix v2.1
+# Version: Phoenix v2.2
 # Component: wsl-mesh-handshake
-# Role: Controller / Responder / Observer (role‑aware)
-# Refactor: 2026-10-21 — v2.0 → v2.1 role model upgrade
+# Role: Responder / Observer (role‑agnostic)
+# Refactor: 2026-12-07 — v2.1 → v2.2 role agnostic upgrade
 # Maintainer: SemperFix Automation (Bruce)     
 # Audit 2026-11-05
 # =====================================================================
@@ -16,12 +16,11 @@ umask 002
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
-# Load Phoenix core + JSON helpers
-
 # shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-core.sh
 # shellcheck disable=SC1091
 source /opt/semperfix/scripts/phoenix-json.sh
+
 phoenix_init
 
 LOGFILE="${LOG_DIR}/mesh-handshake.log"
@@ -31,39 +30,20 @@ LOCKFILE="/run/lock/mesh-handshake.lock"
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
 
-# ------------------------------------------------------------
-# Locking
-# ------------------------------------------------------------
-
 exec 200>"$LOCKFILE"
 
-if ! flock -n 200; then
+flock -n 200 || {
     echo "[WARN] Another mesh-handshake is already running"
-    exit 1
-fi
-
-log() { phoenix_log_file "INFO" "$*"; } 
-
-check_transport() {
-    log "Checking peer connectivity"
-    log "Peer target: ${PEER_IP}:${PEER_PORT} (device ID: ${PEER_DEVICE_ID})"
-
-    local connected
-
-    connected=$(api_get "system/connections" | jq -r \
-               ".connections.\"${PEER_DEVICE_ID}\".connected // false"
-    )
-
-    if [[ "$connected" == "true" ]]; then
-        json_set "$JSON_OUT" "peer_status" "connected"
-        log "connected"
-        return 0
-    fi
-
-    json_set "$JSON_OUT" "peer_status" "disconnected"
-    log "disconnected"
-    return 1
+    exit 0
 }
+
+log() {
+    phoenix_log_file "INFO" "$*"
+}
+
+# ------------------------------------------------------------
+# API Helper
+# ------------------------------------------------------------
 
 api_get() {
 
@@ -73,159 +53,95 @@ api_get() {
          -H "X-API-Key: ${API_KEY}" "${API_URL}/${endpoint}"
 }
 
-check_syncthing_api() {
-    log "Checking Syncthing API at ${API_URL}"
-    local status
-    
-    status=$(api_get "system/ping" || echo "error")
+# ------------------------------------------------------------
+# Peer Connectivity
+# ------------------------------------------------------------
 
-    if [[ "$status" == *"pong"* ]]; then
-            log "Syncthing API reachable"
-            json_set "$JSON_OUT" "syncthing_api" "reachable"
+check_transport() {
+
+    local connected
+
+    connected=$(
+        api_get "system/connections" |
+        jq -r ".connections.\"${PEER_DEVICE_ID}\".connected // false"
+    )
+
+    if [[ "$connected" == "true" ]]
+    then
+
+        json_set "$JSON_OUT" "peer_status" "connected"
+
         return 0
-    else
-            log "Syncthing API unreachable"
-            json_set "$JSON_OUT" "syncthing_api" "unreachable"
-        return 1
+
     fi
+
+    json_set "$JSON_OUT" "peer_status" "disconnected"
+
+    return 1
 }
+
+# ------------------------------------------------------------
+# Peer Diagnostics
+# ------------------------------------------------------------
 
 dump_peers() {
 
-    log "Dumping peer list"
     local peers
 
-    peers=$(api_get "system/connections" || echo "{}")
+    peers=$(
+        api_get "system/connections" || echo "{}"
+    )
 
-    if jq -e . >/dev/null <<< "$peers"; then
+    if jq -e . >/dev/null <<< "$peers"
+    then
+
         json_set_raw "$JSON_OUT" "peer_dump" "$peers"
 
     else
-        log "Peer dump was not valid JSON"
+
         json_set_raw "$JSON_OUT" "peer_dump" "null"
+
     fi
 }
 
+# ------------------------------------------------------------
+# Main
+# ------------------------------------------------------------
+
 main() {
-    log "Starting Phoenix Mesh Handshake for role: ${NODE_ROLE}"
+
+    log "Starting Phoenix Mesh Handshake"
 
     json_init "$JSON_OUT"
 
     phoenix_write_metadata "$JSON_OUT" "handshake"
-    json_set "$JSON_OUT" "api_url" "$API_URL"
+
     json_set "$JSON_OUT" "peer_target" "${PEER_IP}:${PEER_PORT}"
 
     local handshake_status="fail"
-    local syncthing_status="fail"
-    local quic_status="fail"
 
-    case "$NODE_ROLE" in
+    if check_transport
+    then
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
-            log "${NODE_ROLE} initiating full mesh handshake"
+        handshake_status="pass"
 
-            if check_syncthing_api; then
-                syncthing_status="pass"
-            else
-                syncthing_status="fail"
-            fi
+    else
 
-            if check_transport; then
-                quic_status="pass"
-            else
-                quic_status="fail"
-            fi
+        handshake_status="fail"
 
-            dump_peers
+    fi
 
-            if [[ "$syncthing_status" == "pass" &&
-                "$quic_status" == "pass" ]]; then
-                handshake_status="pass"
-            else
-                handshake_status="fail"
-            fi
-
-            ;;
-
-        SECONDARY-ACTIVE)
-            log "SECONDARY-ACTIVE performing controller-side handshake"
-            if check_syncthing_api; then
-                syncthing_status="pass"
-            else
-                syncthing_status="fail"
-            fi
-
-            if check_transport; then
-                quic_status="pass"
-            else
-                quic_status="fail"
-            fi
-
-            dump_peers
-
-            if [[ "$syncthing_status" == "pass" &&
-                "$quic_status" == "pass" ]]; then
-                handshake_status="pass"
-            else
-                handshake_status="fail"
-            fi
-            ;;
-
-        SECONDARY-PASSIVE)
-            log "SECONDARY-PASSIVE performing responder-side diagnostics"
-            
-            if check_syncthing_api; then
-                syncthing_status="pass"
-            else
-                syncthing_status="fail"
-            fi
-
-            dump_peers
-
-            if [[ "$syncthing_status" == "pass" ]]; then
-                handshake_status="pass"
-            else
-                handshake_status="fail"
-            fi
-        
-            json_set "$JSON_OUT" "quic_status" "handled_by_responder"
-            
-            ;;
-
-        OFFSITE)
-            log "OFFSITE performing observer-only handshake"
-            
-            if check_syncthing_api; then
-                syncthing_status="pass"
-            else
-                syncthing_status="fail"
-            fi
-            
-            dump_peers
-
-            if [[ "$syncthing_status" == "pass" ]]; then
-                handshake_status="pass"
-            else
-                handshake_status="fail"
-            fi
-            
-            json_set "$JSON_OUT" "quic_status" "not_applicable"
-
-            ;;
-
-        *)
-            log "Unknown node role: ${NODE_ROLE}"
-            json_set "$JSON_OUT" "error" "invalid_node_role"
-            handshake_status="fail"
-            ;;
-    esac
+    dump_peers
 
     json_set "$JSON_OUT" "handshake_status" "$handshake_status"
 
-    log "Handshake diagnostics complete"
     json_finalize "$JSON_OUT"
 
     /opt/semperfix/scripts/json-perms.sh "$JSON_OUT"
+
+    log "handshake_status=${handshake_status}"
+
+    log "Handshake written to ${JSON_OUT}"
 }
 
 main "$@"
