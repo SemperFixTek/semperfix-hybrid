@@ -187,8 +187,9 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-network-normalizer.service
     semperfix-inotify-monitor.service
     semperfix-quic-responder.service
+    semperfix-quic-client.timer
     semperfix-phoenix-supervisor.timer
-    semperfix-state-mirror-secondary.timer
+    
 )
 
 start_common_controller_units() {
@@ -208,7 +209,8 @@ case "$NEW_ROLE" in
 
         start_common_controller_units
 
-#       start_units \
+        start_units \
+            semperfix-state-mirror-secondary.timer
 #           semperfix-phoenix-failover.timer
         ;;
 
@@ -223,7 +225,8 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
-            semperfix-phoenix-descalate.timer
+            semperfix-state-mirror-secondary.timer
+#            semperfix-phoenix-descalate.timer
         ;;
 
     MASTERZERO-RECOVER)
@@ -236,7 +239,8 @@ case "$NEW_ROLE" in
 
         start_common_controller_units
 
-#        start_units \
+        start_units \
+            semperfix-state-mirror-secondary.timer
 #            semperfix-phoenix-recover.timer
         ;;
 
@@ -250,7 +254,9 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
-            semperfix-phoenix-descalate.timer
+            semperfix-state-mirror-secondary.timer \
+#            semperfix-phoenix-descalate.timer
+            
         ;;
 
     SECONDARY-PASSIVE)
@@ -258,16 +264,14 @@ case "$NEW_ROLE" in
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-recover.timer \
             semperfix-phoenix-descalate.timer \
-            semperfix-quic-client.timer \
-            semperfix-dashboard.service
+            semperfix-dashboard.service \
+            semperfix-state-mirror-secondary.timer \
+
+        start_common_controller_units
 
         start_units \
-            semperfix-phoenix-promote.timer \
-            semperfix-network-normalizer.service \
-            semperfix-inotify-monitor.service \
-            semperfix-quic-responder.service \
             semperfix-state-export-windows.timer \
-            semperfix-phoenix-supervisor.timer
+            semperfix-phoenix-promote.timer
         ;;
 
     OFFSITE)
