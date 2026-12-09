@@ -36,6 +36,7 @@ VERIFY_JSON="${STATE_DIR}/mesh-verify.json"
 ACTIVATE_JSON="${STATE_DIR}/mesh-activate.json"
 QUIC_JSON="${STATE_DIR}/quic-client-status.json"
 SUP_JSON="${STATE_DIR}/phoenix-supervisor.json"
+MESH_JSON="${STATE_DIR}/mesh-status.json"
 
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="${LOG_DIR}/phoenix-status.log"
@@ -311,9 +312,17 @@ fi
         }'
     )"
 
+    json_set_raw "$STATUS_FILE" "mesh" "$(
+        jq -n \
+        --arg status "$(safe_field "$VERIFY_JSON" '.overall_status')" \
+        '{
+            status:$status
+        }'
+    )"
+
     json_finalize "$STATUS_FILE"
 
-    /opt/semperfix/scripts/json-perms.sh "$STATUS_FILE"
+    "$JSON_PERMS_SCRIPT" "$STATUS_FILE"
 
     log "Phoenix status written"
 }

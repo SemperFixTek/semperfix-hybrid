@@ -52,6 +52,7 @@ transfer_export() {
     cp "$SRC_DIR"/phoenix-status.json         "$TRANS_DIR"/ 2>/dev/null || true
     cp "$SRC_DIR"/phoenix-supervisor.json     "$TRANS_DIR"/ 2>/dev/null || true
     cp "$SRC_DIR"/phoenix-failover.json       "$TRANS_DIR"/ 2>/dev/null || true
+    cp "$SRC_DIR"/phoenix-promote.json        "$TRANS_DIR"/ 2>/dev/null || true
     cp "$WIN_STATE"/windows-heartbeat.json    "$TRANS_DIR"/ 2>/dev/null || true
     
 }
@@ -69,11 +70,12 @@ export_passive() {
     cp "$TRANS_DIR"/phoenix-status.json         "$DEST_DIR"/ 2>/dev/null || true
     cp "$TRANS_DIR"/windows-heartbeat.json      "$DEST_DIR"/ 2>/dev/null || true
     cp "$TRANS_DIR"/phoenix-failover.json       "$DEST_DIR"/ 2>/dev/null || true
-    rm "$TRANS_DIR"/phoenix-supervisor.json                  2>/dev/null || true
-    rm "$TRANS_DIR"/mesh-activate.json                       2>/dev/null || true
-    rm "$TRANS_DIR"/mesh-verify.json                         2>/dev/null || true
-    rm "$TRANS_DIR"/mesh-handshake.json                      2>/dev/null || true
-    rm "$TRANS_DIR"/quic-client-status.json                  2>/dev/null || true
+    cp "$TRANS_DIR"/phoenix-promote.json        "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/phoenix-supervisor.json     "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/mesh-activate.json          "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/mesh-verify.json            "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/mesh-handshake.json         "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/quic-client-status.json     "$DEST_DIR"/ 2>/dev/null || true
 
 }
 
@@ -89,17 +91,16 @@ export_active() {
     cp "$TRANS_DIR"/quic-client-status.json     "$DEST_DIR"/ 2>/dev/null || true
     cp "$TRANS_DIR"/phoenix-supervisor.json     "$DEST_DIR"/ 2>/dev/null || true
     cp "$TRANS_DIR"/phoenix-failover.json       "$DEST_DIR"/ 2>/dev/null || true
+    cp "$TRANS_DIR"/phoenix-promote.json        "$DEST_DIR"/ 2>/dev/null || true
     cp "$TRANS_DIR"/windows-heartbeat.json      "$DEST_DIR"/ 2>/dev/null || true
     
 }
 
 case "$ROLE" in
-    SECONDARY-PASSIVE)
-        export_active
+    SECONDARY-PASSIVE|SECONDARY-ACTIVE)
+        export_passive
         ;;
-    SECONDARY-ACTIVE)
-        export_active
-        ;;
+        
     *)
         log "Unknown or non-secondary role ($ROLE). Exporting passive baseline only."
         export_passive

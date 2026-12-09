@@ -83,10 +83,14 @@ vacuum_telemetry() {
     local stale_files=(
         phoenix-supervisor.json
         phoenix-failover.json
+        phoenix-promote.json
         quic-client-status.json
         quic-responder-status.json
-        offsite-heartbeat.json
+        phoenix-heartbeat.json
         mesh-handshake.json
+        mesh-activate.json
+        mesh-verify.json
+        mesh-status.json
         windows-heartbeat.json
     )
 
@@ -183,11 +187,11 @@ start_units() {
 # Common unit sets
 
 COMMON_CONTROLLER_UNITS=(
-    semperfix-dashboard.service
+    
     semperfix-network-normalizer.service
-    semperfix-inotify-monitor.service
     semperfix-quic-responder.service
     semperfix-phoenix-supervisor.timer
+#    semperfix-inotify-monitor.service    
     
 )
 
@@ -209,6 +213,7 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
+            semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer
 #           semperfix-phoenix-failover.timer
         ;;
@@ -224,6 +229,7 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
+            semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer
 #            semperfix-phoenix-descalate.timer
         ;;
@@ -239,6 +245,7 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
+            semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer
 #            semperfix-phoenix-recover.timer
         ;;
@@ -253,6 +260,7 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
         start_units \
+            semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer \
 #            semperfix-phoenix-descalate.timer
             

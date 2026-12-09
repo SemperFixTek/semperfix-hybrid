@@ -68,6 +68,10 @@ run_activate() {
     /opt/semperfix/scripts/mesh-activate.sh || true
 }
 
+run_mesh() {
+    /opt/semperfix/scripts/mesh-status.sh || true
+}
+
 run_heartbeat() {
     /opt/semperfix/scripts/phoenix-heartbeat.sh || true
 }
@@ -147,6 +151,7 @@ main() {
     local handshake_status="not_applicable"
     local verify_status="not_applicable"
     local activate_status="not_applicable"
+    local mesh_status="not_applicable"
     local heartbeat_status="not_applicable"
     local quic_status="not_applicable"
 
@@ -172,6 +177,12 @@ main() {
             validate_worker_cycle "${STATE_DIR}/mesh-activate.json" "activate" || true
             activate_status=$(
                 read_state_value "${STATE_DIR}/mesh-activate.json" "activate_status"
+            )
+
+            run_mesh
+            validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
+            mesh_status=$(
+                read_state_value "${STATE_DIR}/mesh-status.json" "mesh_status"
             )
 
             run_heartbeat
@@ -223,7 +234,8 @@ main() {
     log "activate_status=${activate_status}"
     log "heartbeat_status=${heartbeat_status}"
     log "quic_status=${quic_status}"
-    
+    log "mesh_status=${mesh_status}"
+
     json_init "$SUP_FILE"
     
     phoenix_write_metadata "$SUP_FILE" "supervisor"
@@ -232,11 +244,13 @@ main() {
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
     json_set "$SUP_FILE" "activate_status" "$activate_status"
+    json_set "$SUP_FILE" "mesh_status" "$mesh_status"
     json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
     json_set "$SUP_FILE" "quic_status" "$quic_status"
     
+    
     json_finalize "$SUP_FILE"
-    /opt/semperfix/scripts/json-perms.sh "$SUP_FILE"
+    "$JSON_PERMS_SCRIPT" "$SUP_FILE"
 
     log "Supervisor state written to $SUP_FILE"
 
