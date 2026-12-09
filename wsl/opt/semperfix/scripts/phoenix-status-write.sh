@@ -229,7 +229,7 @@ fi
     phoenix_write_metadata "$STATUS_FILE" "status"
 
 # TODO Remove this block, it is already written in *metadata* and is only for dashboard compatibility.
-# #### The dashboard should be updated to read from metadata instead of the node block.
+# TODO The dashboard should be updated to read from metadata instead of the node block.
     json_set_raw "$STATUS_FILE" "node" "$(
         jq -n \
             --arg role "${NODE_ROLE}" \
@@ -257,9 +257,9 @@ fi
 
     json_set_raw "$STATUS_FILE" "heartbeat" "$(
         jq -n \
-        --arg syncthing_ready "$(safe_field "$HB_JSON" '.syncthing_ready')" \
+        --arg heartbeat_status "$(safe_field "$HB_JSON" '.heartbeat_status')" \
         '{
-            syncthing_ready:$syncthing_ready
+            heartbeat_status:$heartbeat_status
         }'
     )"
 

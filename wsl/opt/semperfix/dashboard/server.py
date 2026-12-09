@@ -41,14 +41,13 @@ def cluster():
         "status": master_status,
         "heartbeat": load_json(f"{STATE_DIR}/phoenix-heartbeat.json"),
         "supervisor": load_json(f"{STATE_DIR}/phoenix-supervisor.json"),
-        "mesh": load_json(f"{STATE_DIR}/mesh-status.json"),
         "handshake": load_json(f"{STATE_DIR}/mesh-handshake.json"),
         "verify": load_json(f"{STATE_DIR}/mesh-verify.json"),
         "activate": load_json(f"{STATE_DIR}/mesh-activate.json"),
         "failover": load_json(f"{STATE_DIR}/phoenix-failover.json"),
         "recover": load_json(f"{STATE_DIR}/phoenix-recover.json"),
         "windows": load_json(f"{WIN_DIR}/windows-heartbeat.json"),
-        "quic": load_json(f"{STATE_DIR}/quic-client-status.json"),
+        "quic": load_json(f"{STATE_DIR}/quic-client-status.json")
     }
 
     # SECONDARY telemetry (role-aware)
@@ -56,24 +55,17 @@ def cluster():
         "role": secondary_role,
         "status": secondary_status,
         "heartbeat": load_json(f"{SECONDARY_DIR}/phoenix-heartbeat.json"),
-        "mesh": load_json(f"{SECONDARY_DIR}/mesh-status.json"),
+        "supervisor": load_json(f"{SECONDARY_DIR}/phoenix-supervisor.json"),
         "handshake": load_json(f"{SECONDARY_DIR}/mesh-handshake.json"),
-        "windows": load_json(f"{SECONDARY_DIR}/windows-heartbeat.json"),
+        "verify": load_json(f"{SECONDARY_DIR}/mesh-verify.json"),
+        "activate": load_json(f"{SECONDARY_DIR}/mesh-activate.json"),
+        "failover": load_json(f"{SECONDARY_DIR}/phoenix-failover.json"),
+        "promote": load_json(f"{SECONDARY_DIR}/phoenix-promote.json"),
+        "windows": load_json(f"{WIN_DIR}/windows-heartbeat.json"),
+        "quic": load_json(f"{SECONDARY_DIR}/quic-client-status.json")
     }
 
-    # Only load controller telemetry if SECONDARY is ACTIVE
-    if secondary_role == "SECONDARY-ACTIVE":
-        secondary["supervisor"] = load_json(f"{SECONDARY_DIR}/phoenix-supervisor.json")
-        secondary["verify"] = load_json(f"{SECONDARY_DIR}/mesh-verify.json")
-        secondary["activate"] = load_json(f"{SECONDARY_DIR}/mesh-activate.json")
-        secondary["failover"] = load_json(f"{SECONDARY_DIR}/phoenix-failover.json")
-        secondary["handshake"] = load_json(f"{SECONDARY_DIR}/mesh-handshake.json")
-    else:
-        secondary["supervisor"] = {"status": "not_applicable"}
-        secondary["verify"] = {"status": "not_applicable"}
-        secondary["activate"] = {"status": "not_applicable"}
-        secondary["failover"] = {"status": "not_applicable"}
-        secondary["handshake"] = {"status": "not_applicable"}
+    
 
     return jsonify({"masterzero": master, "secondary": secondary})
 
