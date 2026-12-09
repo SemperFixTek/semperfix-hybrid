@@ -103,6 +103,7 @@ validate_cycles() {
         "$VERIFY_JSON"
         "$ACTIVATE_JSON"
         "$QUIC_JSON"
+        "$MESH_JSON"
     )
 
     local file
@@ -141,6 +142,7 @@ validate_freshness() {
         "$ACTIVATE_JSON"
         "$QUIC_JSON"
         "$SUP_JSON"
+        "$MESH_JSON"
     )
 
     local file
@@ -185,7 +187,8 @@ for file in \
     "$VERIFY_JSON" \
     "$ACTIVATE_JSON" \
     "$QUIC_JSON" \
-    "$SUP_JSON"
+    "$SUP_JSON" \
+    "$MESH_JSON"
 
 do
     if ! validate_schema "$file"; then
@@ -258,9 +261,9 @@ fi
 
     json_set_raw "$STATUS_FILE" "heartbeat" "$(
         jq -n \
-        --arg heartbeat_status "$(safe_field "$HB_JSON" '.heartbeat_status')" \
+        --arg status "$(safe_field "$HB_JSON" '.heartbeat_status')" \
         '{
-            heartbeat_status:$heartbeat_status
+            status:$status
         }'
     )"
 
@@ -314,9 +317,9 @@ fi
 
     json_set_raw "$STATUS_FILE" "mesh" "$(
         jq -n \
-        --arg status "$(safe_field "$VERIFY_JSON" '.overall_status')" \
+        --arg status "$(safe_field "$MESH_JSON" '.overall_status')" \
         '{
-            status:$status
+            overall_status:$status
         }'
     )"
 
