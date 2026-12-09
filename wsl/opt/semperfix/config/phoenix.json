@@ -22,6 +22,7 @@
   "phoenix": {
     "debug": "1",
     "quic_port": 22001,
+    "json_perms_script": "/opt/semperfix/scripts/json-perms.sh",
     "role_switch_script": "/opt/semperfix/scripts/phoenix-role-switch.sh"
   }
 }
