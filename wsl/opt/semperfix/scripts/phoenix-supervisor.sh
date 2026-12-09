@@ -182,13 +182,13 @@ main() {
             run_mesh
             validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
             mesh_status=$(
-                read_state_value "${STATE_DIR}/mesh-status.json" "mesh_status"
+                read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
             )
 
             run_heartbeat
             validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
             heartbeat_status=$(
-                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat_status"
+                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "status"
             )
 
             run_quic
