@@ -183,7 +183,7 @@ save_recovery_state() {
 
     json_finalize "$RECOVER_JSON"
 
-    /opt/semperfix/scripts/json-perms.sh "$RECOVER_JSON"
+    "$JSON_PERMS_SCRIPT" "$RECOVER_JSON"
 #    log "Recovery state saved"
 }
 
@@ -199,7 +199,7 @@ clear_recovery_state() {
 
     json_finalize "$RECOVER_JSON"
 
-    /opt/semperfix/scripts/json-perms.sh "$RECOVER_JSON"
+    "$JSON_PERMS_SCRIPT" "$RECOVER_JSON"
 }
 
 trigger_recovery() {

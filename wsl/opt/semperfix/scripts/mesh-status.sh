@@ -235,7 +235,7 @@ main() {
 
     json_finalize "$STATUS_JSON"
 
-    /opt/semperfix/scripts/json-perms.sh "$STATUS_JSON"
+    "$JSON_PERMS_SCRIPT" "$STATUS_JSON"
 
     log "Mesh status written to ${STATUS_JSON}"
 }

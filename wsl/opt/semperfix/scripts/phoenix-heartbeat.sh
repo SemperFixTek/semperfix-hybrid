@@ -95,11 +95,11 @@ main() {
     phoenix_write_metadata "$HEARTBEAT_FILE" "heartbeat"
 
     json_set \
-        "$HEARTBEAT_FILE" "heartbeat_status" "$heartbeat_status"
+        "$HEARTBEAT_FILE" "status" "$heartbeat_status"
 
     json_finalize "$HEARTBEAT_FILE"
 
-    /opt/semperfix/scripts/json-perms.sh "$HEARTBEAT_FILE"
+    "$JSON_PERMS_SCRIPT" "$HEARTBEAT_FILE"
 
     log "heartbeat_status=${heartbeat_status}"
 

@@ -160,6 +160,7 @@ phoenix_load_config() {
         PHOENIX_DEBUG=$(jq -r '.phoenix.debug // "0"' "$CONFIG_JSON")
 
         ROLE_SWITCH_SCRIPT=$(jq -r '.phoenix.role_switch_script // empty' "$CONFIG_JSON")
+        JSON_PERMS_SCRIPT=$(jq -r '.phoenix.json_perms_script // empty' "$CONFIG_JSON")
 
     else
         phoenix_error "Missing phoenix.json at $CONFIG_JSON"
@@ -189,6 +190,7 @@ phoenix_load_config() {
     [[ -z "$PHOENIX_DEBUG" ]] && phoenix_error "Missing phoenix.debug in phoenix.json"
 
     [[ -z "$ROLE_SWITCH_SCRIPT" ]] && phoenix_error "Missing phoenix.role_switch_script in phoenix.json"
+    [[ -z "$JSON_PERMS_SCRIPT" ]] && phoenix_error "Missing phoenix.json_perms_script in phoenix.json"
 
     # ---------- Ensure directories exist + writable ----------
 
@@ -202,7 +204,7 @@ phoenix_load_config() {
     export API_URL API_KEY
     export PEER_IP PEER_PORT PEER_DEVICE_ID
     export PHOENIX_DEBUG PHOENIX_QUIC_PORT PHOENIX_LOGFILE
-    export ROLE_SWITCH_SCRIPT
+    export ROLE_SWITCH_SCRIPT JSON_PERMS_SCRIPT
 
     phoenix_log "INFO" "Phoenix core loaded for role: $NODE_ROLE"
 }

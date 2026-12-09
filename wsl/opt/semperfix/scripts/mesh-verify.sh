@@ -204,7 +204,7 @@ main() {
 
     json_finalize "$JSON_OUT"
 
-    /opt/semperfix/scripts/json-perms.sh "$JSON_OUT"
+    "$JSON_PERMS_SCRIPT" "$JSON_OUT"
 
     log "verify_status=${verify_status}"
 
