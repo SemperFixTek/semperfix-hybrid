@@ -47,7 +47,8 @@ def cluster():
         "failover": load_json(f"{STATE_DIR}/phoenix-failover.json"),
         "recover": load_json(f"{STATE_DIR}/phoenix-recover.json"),
         "windows": load_json(f"{WIN_DIR}/windows-heartbeat.json"),
-        "quic": load_json(f"{STATE_DIR}/quic-client-status.json")
+        "quic": load_json(f"{STATE_DIR}/quic-client-status.json"),
+        "mesh": load_json(f"{STATE_DIR}/mesh-status.json")
     }
 
     # SECONDARY telemetry (role-aware)
@@ -59,10 +60,11 @@ def cluster():
         "handshake": load_json(f"{SECONDARY_DIR}/mesh-handshake.json"),
         "verify": load_json(f"{SECONDARY_DIR}/mesh-verify.json"),
         "activate": load_json(f"{SECONDARY_DIR}/mesh-activate.json"),
-        "failover": load_json(f"{SECONDARY_DIR}/phoenix-failover.json"),
-        "promote": load_json(f"{SECONDARY_DIR}/phoenix-promote.json"),
+    #    "failover": load_json(f"{SECONDARY_DIR}/phoenix-failover.json"),
+    #    "promote": load_json(f"{SECONDARY_DIR}/phoenix-promote.json"),
         "windows": load_json(f"{WIN_DIR}/windows-heartbeat.json"),
-        "quic": load_json(f"{SECONDARY_DIR}/quic-client-status.json")
+        "quic": load_json(f"{SECONDARY_DIR}/quic-client-status.json"),
+        "mesh": load_json(f"{SECONDARY_DIR}/mesh-status.json")
     }
 
     
