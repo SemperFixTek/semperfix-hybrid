@@ -120,9 +120,7 @@ wait_for_unit_state() {
     for ((i=0; i<timeout*2; i++)); do
 
         state=$(
-            systemctl show \
-                --property=ActiveState \
-                --value "$unit" 2>/dev/null
+            systemctl show --property=ActiveState --value "$unit" 2>/dev/null
         )
 
         if [[ "$state" == "$expected" ]]; then
@@ -191,7 +189,7 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-network-normalizer.service
     semperfix-quic-responder.service
     semperfix-phoenix-supervisor.timer
-#    semperfix-inotify-monitor.service    
+    
     
 )
 
@@ -214,8 +212,8 @@ case "$NEW_ROLE" in
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer
-#           semperfix-phoenix-failover.timer
+            semperfix-state-mirror-secondary.timer \
+
         ;;
 
     MASTERZERO-DEGRADED)
@@ -230,8 +228,8 @@ case "$NEW_ROLE" in
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer
-#            semperfix-phoenix-descalate.timer
+            semperfix-state-mirror-secondary.timer \
+
         ;;
 
     MASTERZERO-RECOVER)
@@ -246,8 +244,8 @@ case "$NEW_ROLE" in
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer
-#            semperfix-phoenix-recover.timer
+            semperfix-state-mirror-secondary.timer \
+
         ;;
 
     SECONDARY-ACTIVE)
@@ -255,14 +253,13 @@ case "$NEW_ROLE" in
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-promote.timer \
             semperfix-phoenix-recover.timer \
-            semperfix-state-export-windows.timer
+            semperfix-state-export-windows.timer \
 
         start_common_controller_units
 
         start_units \
             semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer \
-#            semperfix-phoenix-descalate.timer
             
         ;;
 
