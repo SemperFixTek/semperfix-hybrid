@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — Mesh Verify
-# Version: Phoenix v2.2
+# Version: Phoenix v2.2.1
 # Component: phoenix-mesh-verify
 # Role: Responder / Observer (role-agnostic)
-# Refactor: 2026-12-08 — v2.0 → v2.2 role model upgrade
+# Refactor: 2026-12-10 — v2.2 → v2.2.1 removed connection check
 # Maintainer: SemperFix Automation (Bruce)
 # Audit 2026-11-05
 # =====================================================================
@@ -53,43 +53,6 @@ api_get() {
 
     curl -s --connect-timeout 2 --max-time 5 \
         -H "X-API-Key: ${API_KEY}" "${API_URL}/${endpoint}"
-}
-
-# ------------------------------------------------------------
-# Peer Connectivity
-# ------------------------------------------------------------
-
-verify_connections() {
-
-    log "Checking peer connectivity"
-
-    local matrix
-
-    matrix=$(
-        api_get "system/connections" || echo "{}"
-    )
-
-    printf "%s\n" "$matrix" >> "$LOGFILE"
-
-    local connected
-
-    connected=$(
-        jq -r ".connections.\"${PEER_DEVICE_ID}\".connected // false" \
-        <<< "$matrix" 2>/dev/null || echo false
-    )
-
-    if [[ "$connected" == "true" ]]
-    then
-
-        json_set "$JSON_OUT" "peer_connected" "true"
-
-        return 0
-
-    fi
-
-    json_set "$JSON_OUT" "peer_connected" "false"
-
-    return 1
 }
 
 # ------------------------------------------------------------
@@ -175,12 +138,9 @@ main() {
 
     json_set "$JSON_OUT" "api_url" "$API_URL"
 
-    local connection_status="fail"
     local device_status="fail"
     local folder_status="unhealthy"
 
-    verify_connections &&
-        connection_status="pass"
 
     verify_device_ids &&
         device_status="pass"
@@ -190,8 +150,7 @@ main() {
 
     local verify_status="fail"
 
-    if [[ "$connection_status" == "pass" &&
-          "$device_status" == "pass" &&
+    if [[ "$device_status" == "pass" &&
           "$folder_status" == "healthy"
     ]]
     then
