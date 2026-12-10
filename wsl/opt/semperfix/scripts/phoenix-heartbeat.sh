@@ -95,7 +95,7 @@ main() {
     phoenix_write_metadata "$HEARTBEAT_FILE" "heartbeat"
 
     json_set \
-        "$HEARTBEAT_FILE" "status" "$heartbeat_status"
+        "$HEARTBEAT_FILE" "heartbeat_status" "$heartbeat_status"
 
     json_finalize "$HEARTBEAT_FILE"
 
