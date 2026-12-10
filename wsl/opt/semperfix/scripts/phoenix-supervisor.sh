@@ -161,6 +161,12 @@ main() {
 
             log "$ROLE performing full supervisor cycle"
 
+            run_heartbeat
+            validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
+            heartbeat_status=$(
+                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "status"
+            )
+            
             run_handshake
             validate_worker_cycle "${STATE_DIR}/mesh-handshake.json" "handshake" || true
             handshake_status=$(
@@ -179,22 +185,16 @@ main() {
                 read_state_value "${STATE_DIR}/mesh-activate.json" "activate_status"
             )
 
-            run_mesh
-            validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
-            mesh_status=$(
-                read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
-            )
-
-            run_heartbeat
-            validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
-            heartbeat_status=$(
-                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "status"
-            )
-
             run_quic
             validate_worker_cycle "${STATE_DIR}/quic-client-status.json" "quic" || true
             quic_status=$(
                 read_state_value "${STATE_DIR}/quic-client-status.json" "quic_status"
+            )
+
+            run_mesh
+            validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
+            mesh_status=$(
+                read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
             )
 
             ;;
