@@ -163,8 +163,9 @@ main() {
 
             run_heartbeat
             validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
+            # shellcheck disable=SC2034
             heartbeat_status=$(
-                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "status"
+                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat_status"
             )
             
             run_handshake
@@ -187,12 +188,14 @@ main() {
 
             run_quic
             validate_worker_cycle "${STATE_DIR}/quic-client-status.json" "quic" || true
+            # shellcheck disable=SC2034
             quic_status=$(
                 read_state_value "${STATE_DIR}/quic-client-status.json" "quic_status"
             )
 
             run_mesh
             validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
+            # shellcheck disable=SC2034
             mesh_status=$(
                 read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
             )
@@ -232,9 +235,9 @@ main() {
     log "handshake_status=${handshake_status}"
     log "verify_status=${verify_status}"
     log "activate_status=${activate_status}"
-    log "heartbeat_status=${heartbeat_status}"
-    log "quic_status=${quic_status}"
-    log "mesh_status=${mesh_status}"
+#    log "heartbeat_status=${heartbeat_status}"
+#    log "quic_status=${quic_status}"
+#    log "mesh_status=${mesh_status}"
 
     json_init "$SUP_FILE"
     
@@ -244,9 +247,9 @@ main() {
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
     json_set "$SUP_FILE" "activate_status" "$activate_status"
-    json_set "$SUP_FILE" "mesh_status" "$mesh_status"
-    json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
-    json_set "$SUP_FILE" "quic_status" "$quic_status"
+#    json_set "$SUP_FILE" "mesh_status" "$mesh_status"
+#    json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
+#    json_set "$SUP_FILE" "quic_status" "$quic_status"
     
     
     json_finalize "$SUP_FILE"
