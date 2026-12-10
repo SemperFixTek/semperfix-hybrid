@@ -319,7 +319,7 @@ fi
         jq -n \
         --arg status "$(safe_field "$MESH_JSON" '.overall_status')" \
         '{
-            overall_status:$status
+            status:$status
         }'
     )"
 
