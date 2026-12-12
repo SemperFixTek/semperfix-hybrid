@@ -204,8 +204,6 @@ case "$NEW_ROLE" in
     MASTERZERO-ACTIVE)
         stop_units \
             semperfix-phoenix-promote.timer \
-            semperfix-phoenix-recover.timer \
-            semperfix-phoenix-descalate.timer \
             semperfix-state-export-windows.timer \
 
         start_common_controller_units
@@ -218,9 +216,7 @@ case "$NEW_ROLE" in
 
     MASTERZERO-DEGRADED)
         stop_units \
-            semperfix-phoenix-failover.timer \
             semperfix-phoenix-promote.timer \
-            semperfix-phoenix-recover.timer \
             semperfix-state-export-windows.timer \
             
 
@@ -234,8 +230,6 @@ case "$NEW_ROLE" in
 
     MASTERZERO-RECOVER)
         stop_units \
-            semperfix-phoenix-failover.timer \
-            semperfix-phoenix-descalate.timer \
             semperfix-phoenix-promote.timer \
             semperfix-state-export-windows.timer \
             
@@ -250,9 +244,7 @@ case "$NEW_ROLE" in
 
     SECONDARY-ACTIVE)
         stop_units \
-            semperfix-phoenix-failover.timer \
             semperfix-phoenix-promote.timer \
-            semperfix-phoenix-recover.timer \
             semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer \
 
@@ -266,9 +258,6 @@ case "$NEW_ROLE" in
 
     SECONDARY-PASSIVE)
         stop_units \
-            semperfix-phoenix-failover.timer \
-            semperfix-phoenix-recover.timer \
-            semperfix-phoenix-descalate.timer \
             semperfix-dashboard.service \
             semperfix-state-mirror-secondary.timer \
 
@@ -282,21 +271,15 @@ case "$NEW_ROLE" in
     OFFSITE)
         stop_units \
             semperfix-dashboard.service \
-            semperfix-phoenix-failover.timer \
-            semperfix-phoenix-recover.timer \
-            semperfix-phoenix-descalate.timer \
             semperfix-phoenix-promote.timer \
             semperfix-quic-responder.service \
             semperfix-quic-client.timer \
-            semperfix-phoenix-supervisor.timer \
             semperfix-state-mirror-secondary.timer \
 
         start_units \
             semperfix-network-normalizer.service \
-            semperfix-inotify-monitor.service \
-            semperfix-phoenix-heartbeat.timer \
-            semperfix-mesh-status.timer \
-            semperfix-state-export-windows.timer
+            semperfix-state-export-windows.timer \
+            semperfix-phoenix-supervisor.timer \
         ;;
 
 esac
