@@ -33,7 +33,7 @@
 │  │                                                  │   │
 │  │  ┌────────────────┐   ┌────────────────────┐     │   │
 │  │  │  OBSIDIAN VAULT│   │   GIT REPOSITORY   │     │   │
-│  │  │  (via Win mount│   │   (GitHub / remote)│     │   │
+│  │  │ (via Win mount)│   │   (GitHub / remote)│     │   │
 │  │  │  Personal notes│   │   Source of truth  │     │   │
 │  │  │  Secrets ref   │   │   for all code &   │     │   │
 │  │  │  Draft docs    │   │   config templates │     │   │
