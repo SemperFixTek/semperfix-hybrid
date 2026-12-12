@@ -6,11 +6,16 @@ Wants=network-online.target
 [Service]
 UMask=002
 Type=oneshot
+
 User=root
 Group=semperfix
+
+WorkingDirectory=/opt/semperfix
+
 ExecStart=/opt/semperfix/scripts/phoenix-supervisor.sh
-StandardOutput=append:/opt/semperfix/logs/supervisor.log
-StandardError=append:/opt/semperfix/logs/supervisor.log
+
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

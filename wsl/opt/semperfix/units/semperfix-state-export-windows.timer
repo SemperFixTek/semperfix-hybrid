@@ -1,9 +1,10 @@
 [Unit]
-Description=Phoenix v2.1 Passive State Export Timer
+Description=Phoenix v2.2 Secondary Node State Export
 
 [Timer]
-OnBootSec=20s
+OnBootSec=10s
 OnUnitActiveSec=20s
+
 Unit=semperfix-state-export-windows.service
 
 [Install]
