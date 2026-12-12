@@ -5,7 +5,6 @@ Description=Phoenix Promotion Evaluation Timer
 OnBootSec=45s
 OnUnitActiveSec=30s
 
-
 Unit=semperfix-phoenix-promote.service
 
 [Install]

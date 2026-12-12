@@ -1,15 +1,21 @@
 [Unit]
-Description=Phoenix v2.1 Passive State Export
-After=network.target
+Description=Phoenix v2.2 Secondary Node State Export
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/semperfix/scripts/state-export-windows.sh
+UMask=002
+
 User=root
 Group=semperfix
-UMask=002
-StandardOutput=append:/opt/semperfix/logs/export.log
-StandardError=append:/opt/semperfix/logs/export.log
+
+WorkingDirectory=/opt/semperfix
+
+ExecStart=/opt/semperfix/scripts/state-export-windows.sh
+
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

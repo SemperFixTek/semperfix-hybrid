@@ -1,6 +1,6 @@
 [Unit]
 Description=Phoenix Cluster Dashboard
-After=network.target
+After=network-online.target
 
 [Service]
 UMask=002
