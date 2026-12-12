@@ -8,9 +8,6 @@
 		},
 		{
 			"path": "../../../../../../opt/semperfix"
-		},
-		{
-			"path": "../../../../../../etc/systemd/system"
 		}
 	],
 	"settings": {
