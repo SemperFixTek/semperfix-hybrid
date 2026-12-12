@@ -253,13 +253,14 @@ case "$NEW_ROLE" in
             semperfix-phoenix-failover.timer \
             semperfix-phoenix-promote.timer \
             semperfix-phoenix-recover.timer \
-            semperfix-state-export-windows.timer \
+            semperfix-dashboard.service \
+            semperfix-state-mirror-secondary.timer \
+
 
         start_common_controller_units
 
         start_units \
-            semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
+            semperfix-state-export-windows.timer \
             
         ;;
 
@@ -275,7 +276,7 @@ case "$NEW_ROLE" in
 
         start_units \
             semperfix-state-export-windows.timer \
-            semperfix-phoenix-promote.timer
+            semperfix-phoenix-promote.timer \
         ;;
 
     OFFSITE)
