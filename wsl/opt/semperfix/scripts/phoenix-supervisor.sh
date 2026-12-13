@@ -92,6 +92,17 @@ run_recovery() {
     /opt/semperfix/scripts/phoenix-recover.sh || true
 }
 
+run_promote () {
+    /opt/semperfix/scripts/phoenix-promote.sh || true
+}
+
+run_state_wsl_2_windows() {
+    /opt/semperfix/scripts/state-export-windows.sh || true
+}
+
+run_state_windows_2_wsl() {
+    /opt/semperfix/scripts/state-mirror-secondary.sh || true
+}
 
 # ------------------------------------------------------------
 # Helpers
@@ -231,13 +242,30 @@ main() {
 
     esac
 
+#  Dashboard State Mirroring from secondary to primary
+
+    case "$ROLE" in
+
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
+
+           #### Pull state from windows syncthing and send it to wsl
+            run_state_windows_2_wsl 
+            ;;
+
+        SECONDARY-ACTIVE|SECONDARY-PASSIVE)
+           
+            #### Pull state from wsl and send it to windows syncthing
+            run_state_wsl_2_windows
+
+            ;;
+
+    esac
+
     log "cycle=${SUPERVISOR_CYCLE}"
     log "handshake_status=${handshake_status}"
     log "verify_status=${verify_status}"
     log "activate_status=${activate_status}"
-#    log "heartbeat_status=${heartbeat_status}"
-#    log "quic_status=${quic_status}"
-#    log "mesh_status=${mesh_status}"
+
 
     json_init "$SUP_FILE"
     
@@ -247,17 +275,13 @@ main() {
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
     json_set "$SUP_FILE" "activate_status" "$activate_status"
-#    json_set "$SUP_FILE" "mesh_status" "$mesh_status"
-#    json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
-#    json_set "$SUP_FILE" "quic_status" "$quic_status"
-    
-    
+   
     json_finalize "$SUP_FILE"
     "$JSON_PERMS_SCRIPT" "$SUP_FILE"
 
     log "Supervisor state written to $SUP_FILE"
 
-    /opt/semperfix/scripts/phoenix-status-write.sh
+    "$JSON_PERMS_SCRIPT" "phoenix-status-write.sh"
 
     validate_status_publication() {
 
