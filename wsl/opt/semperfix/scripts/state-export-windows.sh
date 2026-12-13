@@ -2,10 +2,10 @@
 
 # =====================================================================
 # Phoenix Automation Suite — State Export (Windows)
-# Version: Phoenix v2.1
+# Version: Phoenix v2.2
 # Component: wsl-state-export-windows
-# Role: Controller / Responder / Observer (role-aware)
-# Refactor: 2026-10-21 — v2.0 → v2.1 role model upgrade
+# Role: Responder / Observer (role-agnostic)
+# Refactor: 2026-12-12 — v2.1.1 → v2.2 role model upgrade
 # Maintainer: SemperFix Automation (Bruce)
 # =====================================================================
 

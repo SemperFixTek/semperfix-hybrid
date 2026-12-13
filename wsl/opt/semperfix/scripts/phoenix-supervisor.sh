@@ -248,13 +248,15 @@ main() {
 
         MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
 
-           #### Pull state from windows syncthing and send it to wsl
+            #### Pull state from windows syncthing and send it to wsl
+            log "Running state mirror from windows to wsl"
             run_state_windows_2_wsl 
             ;;
 
         SECONDARY-ACTIVE|SECONDARY-PASSIVE)
-           
+
             #### Pull state from wsl and send it to windows syncthing
+            log "Running state mirror from wsl to windows"
             run_state_wsl_2_windows
 
             ;;
@@ -266,7 +268,6 @@ main() {
     log "verify_status=${verify_status}"
     log "activate_status=${activate_status}"
 
-
     json_init "$SUP_FILE"
     
     phoenix_write_metadata "$SUP_FILE" "supervisor"
@@ -275,7 +276,7 @@ main() {
     json_set "$SUP_FILE" "handshake_status" "$handshake_status"
     json_set "$SUP_FILE" "verify_status" "$verify_status"
     json_set "$SUP_FILE" "activate_status" "$activate_status"
-   
+
     json_finalize "$SUP_FILE"
     "$JSON_PERMS_SCRIPT" "$SUP_FILE"
 
@@ -339,7 +340,6 @@ main() {
         MASTERZERO-ACTIVE)
 
             log "Running failover evaluation"
-
             run_failover
 
             ;;
@@ -347,7 +347,6 @@ main() {
         MASTERZERO-DEGRADED)
 
             log "Running descalate evaluation"
-
             run_descalate
 
             ;;
@@ -355,8 +354,14 @@ main() {
         MASTERZERO-RECOVER)
 
             log "Running recover evaluation"
-
             run_recovery
+
+            ;;
+
+        SECONDARY-PASSIVE)
+        
+            log "Running promote evaluation"
+            run_promote
 
             ;;
 

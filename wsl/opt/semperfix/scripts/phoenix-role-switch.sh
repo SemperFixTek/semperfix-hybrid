@@ -81,16 +81,16 @@ vacuum_telemetry() {
     log "Vacuuming stale telemetry for role: $NEW_ROLE"
 
     local stale_files=(
+        phoenix-heartbeat.json
+        mesh-status.json
+        mesh-activate.json
+        mesh-verify.json
+        mesh-handshake.json
+        phoenix-status.json
+        quic-client-status.json
         phoenix-supervisor.json
         phoenix-failover.json
         phoenix-promote.json
-        quic-client-status.json
-        quic-responder-status.json
-        phoenix-heartbeat.json
-        mesh-handshake.json
-        mesh-activate.json
-        mesh-verify.json
-        mesh-status.json
         windows-heartbeat.json
     )
 
@@ -202,70 +202,67 @@ start_common_controller_units() {
 case "$NEW_ROLE" in
 
     MASTERZERO-ACTIVE)
-        stop_units \
-            semperfix-phoenix-promote.timer \
-            semperfix-state-export-windows.timer \
+#        stop_units \
+#            semperfix-phoenix-promote.timer \
+#            semperfix-state-export-windows.timer \
 
         start_common_controller_units
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
+#            semperfix-state-mirror-secondary.timer 
 
         ;;
 
     MASTERZERO-DEGRADED)
-        stop_units \
-            semperfix-phoenix-promote.timer \
-            semperfix-state-export-windows.timer \
+#        stop_units \
+#            semperfix-phoenix-promote.timer \
+#            semperfix-state-export-windows.timer 
             
-
         start_common_controller_units
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
+#            semperfix-state-mirror-secondary.timer 
 
         ;;
 
     MASTERZERO-RECOVER)
-        stop_units \
-            semperfix-phoenix-promote.timer \
-            semperfix-state-export-windows.timer \
+#        stop_units \
+#            semperfix-phoenix-promote.timer \
+#            semperfix-state-export-windows.timer 
             
-
         start_common_controller_units
 
         start_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
+#            semperfix-state-mirror-secondary.timer 
 
         ;;
 
     SECONDARY-ACTIVE)
         stop_units \
-            semperfix-phoenix-promote.timer \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
-
+#            semperfix-phoenix-promote.timer 
+#            semperfix-state-mirror-secondary.timer \
 
         start_common_controller_units
 
-        start_units \
-            semperfix-state-export-windows.timer \
+#        start_units \
+#            semperfix-state-export-windows.timer \
             
         ;;
 
     SECONDARY-PASSIVE)
         stop_units \
             semperfix-dashboard.service \
-            semperfix-state-mirror-secondary.timer \
+#            semperfix-state-mirror-secondary.timer 
 
         start_common_controller_units
 
-        start_units \
-            semperfix-state-export-windows.timer \
-            semperfix-phoenix-promote.timer \
+#        start_units \
+#            semperfix-state-export-windows.timer \
+#            semperfix-phoenix-promote.timer \
         ;;
 
     OFFSITE)
