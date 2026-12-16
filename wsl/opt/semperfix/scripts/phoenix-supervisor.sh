@@ -339,14 +339,14 @@ main() {
 #
     case "$ROLE" in
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE)
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
 
             #### Pull state from windows syncthing and send it to wsl
             log "Running state mirror from windows to wsl"
             run_state_windows_2_wsl
             ;;
 
-        SECONDARY-PASSIVE)
+        SECONDARY-PASSIVE|SECONDARY-ACTIVE)
 
             #### Pull state from wsl and send it to windows syncthing
             log "Running state mirror from wsl to windows"

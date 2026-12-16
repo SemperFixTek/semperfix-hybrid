@@ -242,14 +242,15 @@ case "$NEW_ROLE" in
 
     SECONDARY-ACTIVE)
         stop_units \
-            semperfix-dashboard.service \
+            
 #            semperfix-phoenix-promote.timer 
-#            semperfix-state-mirror-secondary.timer \
+#            semperfix-state-mirror-secondary.timer
 
         start_common_controller_units
 
-#        start_units \
-#            semperfix-state-export-windows.timer \
+        start_units \
+            semperfix-dashboard.service \
+#            semperfix-state-export-windows.timer
             
         ;;
 
@@ -261,8 +262,8 @@ case "$NEW_ROLE" in
         start_common_controller_units
 
 #        start_units \
-#            semperfix-state-export-windows.timer \
-#            semperfix-phoenix-promote.timer \
+#            semperfix-state-export-windows.timer
+#            semperfix-phoenix-promote.timer
         ;;
 
     OFFSITE)
