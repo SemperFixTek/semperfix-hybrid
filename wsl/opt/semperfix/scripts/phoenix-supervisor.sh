@@ -32,6 +32,10 @@ log() {
     phoenix_log_file "INFO" "$*"
 }
 
+log_error() {
+    phoenix_log_file "ERROR" "$*"
+}
+
 # ------------------------------------------------------------
 # Locking
 # ------------------------------------------------------------
@@ -97,12 +101,31 @@ run_promote () {
     $SCRIPT_DIR/phoenix-promote.sh || true
 }
 
+run_state_mirror() {
+    local direction="$1"
+    local script="$2"
+    local output
+    local status
+
+    if output=$("$SCRIPT_DIR/$script" 2>&1); then
+        log "State mirror from ${direction} completed"
+    else
+        status=$?
+        log_error "State mirror from ${direction} failed (exit status ${status})"
+        if [[ -n "$output" ]]; then
+            log_error "State mirror output: ${output}"
+        else
+            log_error "State mirror produced no diagnostic output"
+        fi
+    fi
+}
+
 run_state_wsl_2_windows() {
-    $SCRIPT_DIR/state-export-windows.sh || true
+    run_state_mirror "wsl to windows" "state-export-windows.sh"
 }
 
 run_state_windows_2_wsl() {
-    $SCRIPT_DIR/state-mirror-secondary.sh || true
+    run_state_mirror "windows to wsl" "state-mirror-secondary.sh"
 }
 
 # ------------------------------------------------------------
@@ -316,19 +339,24 @@ main() {
 #
     case "$ROLE" in
 
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE)
 
             #### Pull state from windows syncthing and send it to wsl
             log "Running state mirror from windows to wsl"
-            run_state_windows_2_wsl 
+            run_state_windows_2_wsl
             ;;
 
-        SECONDARY-ACTIVE|SECONDARY-PASSIVE)
+        SECONDARY-PASSIVE)
 
             #### Pull state from wsl and send it to windows syncthing
             log "Running state mirror from wsl to windows"
             run_state_wsl_2_windows
+            ;;
 
+            *)
+
+            log "Unknown node role: ${ROLE}"
+            exit 1
             ;;
 
     esac
