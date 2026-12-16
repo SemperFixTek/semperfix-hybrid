@@ -2,8 +2,8 @@
 Description=Phoenix Supervisor Timer
 
 [Timer]
-OnBootSec=10s
-OnUnitActiveSec=15s
+OnBootSec=30s
+OnUnitActiveSec=60s
 Unit=semperfix-phoenix-supervisor.service
 
 [Install]
