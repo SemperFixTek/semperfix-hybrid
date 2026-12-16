@@ -243,27 +243,6 @@ main() {
 
     esac
 
-#  Dashboard State Mirroring from secondary to primary
-
-    case "$ROLE" in
-
-        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
-
-            #### Pull state from windows syncthing and send it to wsl
-            log "Running state mirror from windows to wsl"
-            run_state_windows_2_wsl 
-            ;;
-
-        SECONDARY-ACTIVE|SECONDARY-PASSIVE)
-
-            #### Pull state from wsl and send it to windows syncthing
-            log "Running state mirror from wsl to windows"
-            run_state_wsl_2_windows
-
-            ;;
-
-    esac
-
     log "cycle=${SUPERVISOR_CYCLE}"
     log "handshake_status=${handshake_status}"
     log "verify_status=${verify_status}"
@@ -331,6 +310,29 @@ main() {
 }
 
     log "phoenix-status-write.sh executed"
+
+#
+###  Dashboard State Mirroring from secondary to primary
+#
+    case "$ROLE" in
+
+        MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
+
+            #### Pull state from windows syncthing and send it to wsl
+            log "Running state mirror from windows to wsl"
+            run_state_windows_2_wsl 
+            ;;
+
+        SECONDARY-ACTIVE|SECONDARY-PASSIVE)
+
+            #### Pull state from wsl and send it to windows syncthing
+            log "Running state mirror from wsl to windows"
+            run_state_wsl_2_windows
+
+            ;;
+
+    esac
+
 
     #
     # Decision Engines
