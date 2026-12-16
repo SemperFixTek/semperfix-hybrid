@@ -16,8 +16,14 @@ export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
 # shellcheck disable=SC1091
-source /opt/semperfix/scripts/phoenix-core.sh
-phoenix_init
+if [[ -f /opt/semperfix/scripts/phoenix-core.sh ]]; then
+    # shellcheck disable=SC1091
+    source /opt/semperfix/scripts/phoenix-core.sh
+    phoenix_init
+else
+    log "ERROR: /opt/semperfix/scripts/phoenix-core.sh not found."
+    exit 1
+fi
 
 LOGFILE="${LOG_DIR}/export-state.log"
 # shellcheck disable=SC2034
@@ -97,7 +103,9 @@ case "$ROLE" in
 esac
 
 chmod 664 "$DEST_DIR"/*.json 2>/dev/null || true
-chown sfx:semperfix "$DEST_DIR"/*.json 2>/dev/null || true
+if id "sfx" &>/dev/null && getent group "semperfix" &>/dev/null; then
+    chown sfx:semperfix "$DEST_DIR"/*.json 2>/dev/null || true
+fi
 
 log "Export completed. Files now in Windows NTFS:"
 ls -l "$DEST_DIR"/*.json 2>/dev/null || true
