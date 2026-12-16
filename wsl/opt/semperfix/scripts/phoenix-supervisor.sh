@@ -23,6 +23,7 @@ phoenix_init
 SUP_FILE="${STATE_DIR}/phoenix-supervisor.json"
 LOGFILE="${LOG_DIR}/phoenix-supervisor.log"
 LOCKFILE="/run/lock/phoenix-supervisor.lock"
+SCRIPT_DIR="/opt/semperfix/scripts"
 
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
@@ -57,51 +58,51 @@ log "Supervisor cycle=${SUPERVISOR_CYCLE}"
 # ------------------------------------------------------------
 
 run_handshake() {
-    /opt/semperfix/scripts/mesh-handshake.sh || true
+    $SCRIPT_DIR/mesh-handshake.sh || true
 }
 
 run_verify() {
-    /opt/semperfix/scripts/mesh-verify.sh || true
+    $SCRIPT_DIR/mesh-verify.sh || true
 }
 
 run_activate() {
-    /opt/semperfix/scripts/mesh-activate.sh || true
+    $SCRIPT_DIR/mesh-activate.sh || true
 }
 
 run_mesh() {
-    /opt/semperfix/scripts/mesh-status.sh || true
+    $SCRIPT_DIR/mesh-status.sh || true
 }
 
 run_heartbeat() {
-    /opt/semperfix/scripts/phoenix-heartbeat.sh || true
+    $SCRIPT_DIR/phoenix-heartbeat.sh || true
 }
 
 run_quic() {
-    /opt/semperfix/scripts/phoenix-quic-client.sh || true
+    $SCRIPT_DIR/phoenix-quic-client.sh || true
 }
 
 run_failover() {
-    /opt/semperfix/scripts/phoenix-failover.sh || true
+    $SCRIPT_DIR/phoenix-failover.sh || true
 }
 
 run_descalate() {
-    /opt/semperfix/scripts/phoenix-descalate.sh || true
+    $SCRIPT_DIR/phoenix-descalate.sh || true
 }
 
 run_recovery() {
-    /opt/semperfix/scripts/phoenix-recover.sh || true
+    $SCRIPT_DIR/phoenix-recover.sh || true
 }
 
 run_promote () {
-    /opt/semperfix/scripts/phoenix-promote.sh || true
+    $SCRIPT_DIR/phoenix-promote.sh || true
 }
 
 run_state_wsl_2_windows() {
-    /opt/semperfix/scripts/state-export-windows.sh || true
+    $SCRIPT_DIR/state-export-windows.sh || true
 }
 
 run_state_windows_2_wsl() {
-    /opt/semperfix/scripts/state-mirror-secondary.sh || true
+    $SCRIPT_DIR/state-mirror-secondary.sh || true
 }
 
 # ------------------------------------------------------------
@@ -282,7 +283,7 @@ main() {
 
     log "Supervisor state written to $SUP_FILE"
 
-    "$JSON_PERMS_SCRIPT" "phoenix-status-write.sh"
+    "$SCRIPT_DIR/phoenix-status-write.sh"
 
     validate_status_publication() {
 
