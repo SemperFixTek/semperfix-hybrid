@@ -180,16 +180,16 @@ main() {
 
     if [[ "$schema_bad" == "true" ]]; then
 
-        promotion_needed="false"
+        promotion_needed="true"
         reason="schema_invalid"
 
     elif [[ "$cycle_bad" == "true" ]]; then
 
-        promotion_needed="false"
+        promotion_needed="true"
         reason="cycle_invalid"
 
-    elif [[ "$handshake_bad" == "true" &&
-            "$verify_bad" == "true" &&
+    elif [[ "$handshake_bad" == "true" ||
+            "$verify_bad" == "true" ||
             "$quic_bad" == "true" ]]; then
 
         promotion_needed="true"
