@@ -1,0 +1,49 @@
+---
+config:
+  theme: redux-dark
+  themeVariables:
+    background: "#fafafa"
+    primaryColor: "#dae8fc"
+    primaryTextColor: "#1a1a1a"
+    primaryBorderColor: "#6c8ebf"
+    lineColor: "#666666"
+    secondaryColor: "#fff2cc"
+    tertiaryColor: "#d5e8d4"
+    clusterBkg: "#f0f4f8"
+    clusterBorder: "#b0b0b0"
+    nodeBorder: "#888888"
+    defaultLinkColor: "#888888"
+  flowchart:
+    curve: cardinal
+---
+flowchart TD
+    A["Initialize Flask app and state paths"] --> B["Receive HTTP request"]
+    B --> C{"Match route"}
+
+    C -->|"/"| D["Serve index.html"]
+    C -->|"/logs"| E["Return status: not_implemented"]
+    C -->|"/cluster"| F["Load master and secondary status"]
+
+    F --> G["Call load_json for status files"]
+    G --> H["Derive roles with UNKNOWN defaults"]
+    H --> I["Load master telemetry via load_json"]
+    H --> J["Load secondary telemetry via load_json"]
+    I --> K["Build masterzero response data"]
+    J --> L["Build secondary response data"]
+    K --> M["Return JSON with both nodes"]
+    L --> M
+    I -. "each telemetry file" .-> N
+    J -. "each telemetry file" .-> N
+    G -. "status files" .-> N
+    N --> O
+    O --> P
+    P -->|Yes| Q
+    P -->|No| R
+    Q -. "data used by route" .-> I
+    Q -. "data used by route" .-> J
+    Q -. "status data used by route" .-> H
+    R -. "error data used by route" .-> I
+    R -. "error data used by route" .-> J
+    R -. "error data used by route" .-> H
+    S -->|Yes| T
+    S -->|No| U
