@@ -4,6 +4,9 @@
 # Phoenix Automation Suite — Supervisor
 # Version: Phoenix v2.2
 # Component: phoenix-supervisor
+# Role: All roles (controller/responder/coordinator)
+# Refactor: 2026-12-17 — v2.2 role model upgrade + optional features
+# Maintainer: SemperFix Automation (Bruce)
 # =====================================================================
 
 set -euo pipefail
@@ -24,6 +27,10 @@ SUP_FILE="${STATE_DIR}/phoenix-supervisor.json"
 LOGFILE="${LOG_DIR}/phoenix-supervisor.log"
 LOCKFILE="/run/lock/phoenix-supervisor.lock"
 SCRIPT_DIR="/opt/semperfix/scripts"
+
+if [[ ! -e "$LOGFILE" ]]; then
+    : > "$LOGFILE"
+fi
 
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
@@ -172,6 +179,51 @@ validate_worker_cycle() {
     return 0
 }
 
+validate_status_publication() {
+
+        local cycle
+        local schema
+        local freshness
+
+        [[ -f "${STATE_DIR}/phoenix-status.json" ]] || {
+            log "Status file missing"
+            return 1
+        }
+
+        cycle=$(
+            jq -r '.meta.cycle_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        schema=$(
+            jq -r '.meta.schema_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        freshness=$(
+            jq -r '.meta.freshness_valid // "false"' \
+            "${STATE_DIR}/phoenix-status.json"
+        )
+
+        if [[ "$schema" != "true" ]]; then
+            log "Status schema invalid"
+            return 1
+
+        fi
+
+        if [[ "$cycle" != "true" ]]; then
+            log "Status cycle invalid"
+            return 1
+
+        fi
+
+        if [[ "$freshness" != "true" ]]; then
+            log "Status freshness invalid"
+        fi
+
+        return 0
+}
+
 
 ROLE="$NODE_ROLE"
 
@@ -180,7 +232,7 @@ log "Phoenix Supervisor starting for role=${ROLE}"
 # ------------------------------------------------------------
 # Main
 # ------------------------------------------------------------
-
+# shellcheck disable=SC2034
 main() {
 
     local handshake_status="not_applicable"
@@ -198,7 +250,7 @@ main() {
 
             run_heartbeat
             validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
-            # shellcheck disable=SC2034
+            
             heartbeat_status=$(
                 read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat_status"
             )
@@ -223,14 +275,14 @@ main() {
 
             run_quic
             validate_worker_cycle "${STATE_DIR}/quic-client-status.json" "quic" || true
-            # shellcheck disable=SC2034
+            
             quic_status=$(
                 read_state_value "${STATE_DIR}/quic-client-status.json" "quic_status"
             )
 
             run_mesh
             validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
-            # shellcheck disable=SC2034
+            
             mesh_status=$(
                 read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
             )
@@ -287,56 +339,13 @@ main() {
 
     "$SCRIPT_DIR/phoenix-status-write.sh"
 
-    validate_status_publication() {
-
-        local cycle
-        local schema
-        local freshness
-
-        [[ -f "${STATE_DIR}/phoenix-status.json" ]] || {
-            log "Status file missing"
-            return 1
-        }
-
-        cycle=$(
-            jq -r '.meta.cycle_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
-
-        schema=$(
-            jq -r '.meta.schema_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
-
-        freshness=$(
-            jq -r '.meta.freshness_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
-
-        if [[ "$schema" != "true" ]]; then
-            log "Status schema invalid"
-            return 1
-
-        fi
-
-        if [[ "$cycle" != "true" ]]; then
-            log "Status cycle invalid"
-            return 1
-
-        fi
-
-        if [[ "$freshness" != "true" ]]; then
-            log "Status freshness invalid"
-        fi
-
-        return 0
-}
+    validate_status_publication
 
     log "phoenix-status-write.sh executed"
 
-#
-###  Dashboard State Mirroring from secondary to primary
-#
+    #
+    ###  Dashboard State Mirroring from secondary to primary
+    #
     case "$ROLE" in
 
         MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
