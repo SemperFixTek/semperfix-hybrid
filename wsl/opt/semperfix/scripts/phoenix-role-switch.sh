@@ -189,8 +189,7 @@ COMMON_CONTROLLER_UNITS=(
     semperfix-network-normalizer.service
     semperfix-quic-responder.service
     semperfix-phoenix-supervisor.timer
-    
-    
+        
 )
 
 start_common_controller_units() {
@@ -201,69 +200,22 @@ start_common_controller_units() {
 
 case "$NEW_ROLE" in
 
-    MASTERZERO-ACTIVE)
-#        stop_units \
-#            semperfix-phoenix-promote.timer \
-#            semperfix-state-export-windows.timer \
+    MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE)
 
         start_common_controller_units
 
         start_units \
             semperfix-dashboard.service \
-#            semperfix-state-mirror-secondary.timer 
 
         ;;
 
-    MASTERZERO-DEGRADED)
-#        stop_units \
-#            semperfix-phoenix-promote.timer \
-#            semperfix-state-export-windows.timer 
-            
-        start_common_controller_units
-
-        start_units \
-            semperfix-dashboard.service \
-#            semperfix-state-mirror-secondary.timer 
-
-        ;;
-
-    MASTERZERO-RECOVER)
-#        stop_units \
-#            semperfix-phoenix-promote.timer \
-#            semperfix-state-export-windows.timer 
-            
-        start_common_controller_units
-
-        start_units \
-            semperfix-dashboard.service \
-#            semperfix-state-mirror-secondary.timer 
-
-        ;;
-
-    SECONDARY-ACTIVE)
-        stop_units \
-            
-#            semperfix-phoenix-promote.timer 
-#            semperfix-state-mirror-secondary.timer
-
-        start_common_controller_units
-
-        start_units \
-            semperfix-dashboard.service \
-#            semperfix-state-export-windows.timer
-            
-        ;;
 
     SECONDARY-PASSIVE)
         stop_units \
             semperfix-dashboard.service \
-#            semperfix-state-mirror-secondary.timer 
 
         start_common_controller_units
 
-#        start_units \
-#            semperfix-state-export-windows.timer
-#            semperfix-phoenix-promote.timer
         ;;
 
     OFFSITE)
