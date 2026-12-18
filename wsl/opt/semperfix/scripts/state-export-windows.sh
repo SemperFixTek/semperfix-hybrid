@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # =====================================================================
-# Phoenix Automation Suite — State Export (Windows)
+# Phoenix Automation Suite - State Export (Windows)
 # Version: Phoenix v2.2
 # Component: state-export-windows
 # Role: SECONDARY-PASSIVE / SECONDARY-ACTIVE
@@ -10,15 +10,19 @@
 #   Export validated Phoenix telemetry from WSL to Windows NTFS
 #   for Syncthing distribution.
 #
-# Safety:
+# Features:
 #   - Role validation
-#   - Required/optional file manifest
-#   - JSON validation
+#   - Required/optional file manifests
+#   - Strict JSON syntax validation
 #   - Canonical Status validation
-#   - Source freshness checking
-#   - Preflight destination testing
+#   - Source freshness validation
+#   - Supervisor cycle validation
+#   - Change-aware copying
 #   - Temporary-file publication
 #   - Copy verification
+#   - Removal of obsolete optional payloads
+#   - Concurrent execution protection
+#   - Reduced NTFS writes
 #   - Nonzero exit on failure
 # =====================================================================
 
@@ -46,7 +50,8 @@ MAX_SOURCE_AGE_SECONDS=120
 # ---------------------------------------------------------------------
 
 if [[ ! -f "$CORE_SCRIPT" ]]; then
-    printf 'ERROR: Phoenix core missing: %s\n' "$CORE_SCRIPT" >&2
+    printf 'ERROR: Phoenix core missing: %s\n' \
+        "$CORE_SCRIPT" >&2
     exit 1
 fi
 
@@ -56,13 +61,14 @@ source "$CORE_SCRIPT"
 phoenix_init
 
 LOGFILE="${LOG_DIR}/export-state.log"
-# shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
 
-# shellcheck disable=SC2153
 SRC_DIR="$STATE_DIR"
+
 STATUS_JSON="${SRC_DIR}/phoenix-status.json"
 SUP_JSON="${SRC_DIR}/phoenix-supervisor.json"
+
+LOCKFILE="${STATE_DIR}/.state-export-windows.lock"
 
 # ---------------------------------------------------------------------
 # Logging
@@ -86,22 +92,47 @@ fail() {
 }
 
 # ---------------------------------------------------------------------
-# Cleanup
+# Locking
+# ---------------------------------------------------------------------
+
+exec 200>"$LOCKFILE"
+
+if ! flock -n 200; then
+    fail "State export already running"
+    exit 1
+fi
+
+# ---------------------------------------------------------------------
+# Runtime Variables
 # ---------------------------------------------------------------------
 
 STAGE_DIR=""
 
+COPIED=0
+UNCHANGED=0
+REMOVED=0
+
+declare -a CHANGED_FILES=()
+declare -a CHANGED_SOURCES=()
+
+# ---------------------------------------------------------------------
+# Cleanup
+# ---------------------------------------------------------------------
+
 cleanup() {
 
     if [[ -n "$STAGE_DIR" && -d "$STAGE_DIR" ]]; then
-        rm -rf -- "$STAGE_DIR"
+
+        rm -rf -- "$STAGE_DIR" ||
+            log_error "Unable to remove staging directory"
+
     fi
 }
 
 trap cleanup EXIT
 
 # ---------------------------------------------------------------------
-# File Manifest
+# File Manifests
 # ---------------------------------------------------------------------
 
 REQUIRED_FILES=(
@@ -132,18 +163,24 @@ validate_json() {
 
     local file="$1"
 
-    [[ -f "$file" ]] || {
-        fail "Missing JSON file: $file"
+    if [[ ! -f "$file" ]]; then
+        fail "Missing JSON: $file"
         return 1
-    }
+    fi
 
-    [[ -r "$file" ]] || {
-        fail "Unreadable JSON file: $file"
+    if [[ ! -r "$file" ]]; then
+        fail "Unreadable JSON: $file"
         return 1
-    }
+    fi
 
-    if ! jq -e 'type == "object"' "$file" >/dev/null 2>&1; then
-        fail "Invalid JSON object: $file"
+    # Require exactly one valid JSON object.
+
+    if ! jq -s -e '
+        length == 1 and
+        (.[0] | type == "object")
+    ' "$file" >/dev/null 2>&1; then
+
+        fail "Invalid JSON: $file"
         return 1
     fi
 
@@ -156,7 +193,8 @@ validate_json() {
 
 validate_status() {
 
-    log "Validating canonical Phoenix Status"
+    local role
+    local freshness
 
     validate_json "$STATUS_JSON" || return 1
 
@@ -165,38 +203,43 @@ validate_status() {
         .meta.cycle_valid == true
     ' "$STATUS_JSON" >/dev/null 2>&1; then
 
-        fail "Canonical Status schema/cycle validation failed"
+        fail "Canonical Status integrity invalid"
         return 1
     fi
 
-    local role
-    role=$(jq -r '.node.role // "UNKNOWN"' "$STATUS_JSON")
+    role=$(
+        jq -r '.node.role // "UNKNOWN"' "$STATUS_JSON"
+    )
 
     case "$role" in
 
         SECONDARY-PASSIVE|SECONDARY-ACTIVE)
-            log "Validated secondary role: $role"
             ;;
 
         *)
-            fail "Unsupported or unknown node role: $role"
+            fail "Unsupported export role: $role"
             return 1
             ;;
 
     esac
 
-    if [[ -n "${NODE_ROLE:-}" && "$NODE_ROLE" != "$role" ]]; then
+    if [[ -n "${NODE_ROLE:-}" &&
+          "$NODE_ROLE" != "$role" ]]; then
 
-        fail "Configured role (${NODE_ROLE}) differs from Status role (${role})"
+        fail "Role mismatch: configured=${NODE_ROLE}, status=${role}"
         return 1
-
     fi
 
-    local freshness
-    freshness=$(jq -r '.meta.freshness_valid // "unknown"' "$STATUS_JSON")
+    freshness=$(
+        jq -r '.meta.freshness_valid // "unknown"' \
+            "$STATUS_JSON"
+    )
 
     if [[ "$freshness" != "true" ]]; then
-        log_warn "Canonical Status reports freshness_valid=${freshness}"
+
+        log_warn \
+            "Status freshness validation: ${freshness}"
+
     fi
 
     return 0
@@ -209,6 +252,7 @@ validate_status() {
 validate_source_age() {
 
     local file="$1"
+
     local now
     local modified
     local age
@@ -216,20 +260,22 @@ validate_source_age() {
     now=$(date +%s)
 
     modified=$(stat -c %Y "$file") || {
-        fail "Cannot read modification time: $file"
+        fail "Unable to read source timestamp: $file"
         return 1
     }
 
     age=$((now - modified))
 
     if (( age < 0 )); then
-        fail "Source timestamp is in the future: $file"
+
+        fail "Future source timestamp: $file"
         return 1
+
     fi
 
     if (( age > MAX_SOURCE_AGE_SECONDS )); then
 
-        fail "Source too old: $file (${age}s)"
+        fail "Expired source: $file age=${age}s"
         return 1
 
     fi
@@ -238,82 +284,60 @@ validate_source_age() {
 }
 
 # ---------------------------------------------------------------------
-# Source Manifest Validation
+# Validate Required Sources
 # ---------------------------------------------------------------------
 
 validate_sources() {
 
     local file
-    local source
-
-    log "Validating required export files"
+    local expected_cycle
 
     for file in "${REQUIRED_FILES[@]}"; do
 
-        source="${SRC_DIR}/${file}"
+        validate_json "${SRC_DIR}/${file}" ||
+            return 1
 
-        validate_json "$source" || return 1
     done
 
     validate_source_age "$STATUS_JSON" || return 1
     validate_source_age "$SUP_JSON" || return 1
 
-    local expected_cycle
-    # shellcheck disable=SC2034
-    local actual_cycle
+    expected_cycle=$(
+        jq -r '.supervisor_cycle // empty' "$SUP_JSON"
+    )
 
-    expected_cycle=$(jq -r '.supervisor_cycle // empty' "$SUP_JSON")
+    if [[ ! "$expected_cycle" =~ ^[0-9]+$ ]]; then
 
-    [[ "$expected_cycle" =~ ^[0-9]+$ ]] || {
-        fail "Invalid supervisor cycle identifier"
+        fail "Invalid Supervisor cycle identifier"
         return 1
-    }
+
+    fi
 
     if [[ -n "${SUPERVISOR_CYCLE:-}" ]]; then
 
         if [[ "$expected_cycle" != "$SUPERVISOR_CYCLE" ]]; then
 
-            fail "Supervisor cycle mismatch: expected=${SUPERVISOR_CYCLE}, actual=${expected_cycle}"
+            fail \
+                "Supervisor cycle mismatch: expected=${SUPERVISOR_CYCLE}, actual=${expected_cycle}"
+
             return 1
 
         fi
-    fi
 
-    log "Required source validation passed"
+    fi
 
     return 0
 }
 
 # ---------------------------------------------------------------------
-# Destination Preflight
+# Destination Validation
 # ---------------------------------------------------------------------
 
 validate_destination() {
 
-    log "Checking Windows export directory"
+    if [[ ! -d "$DEST_DIR" ]]; then
 
-    [[ -d "$DEST_DIR" ]] || {
         fail "Windows export directory missing: $DEST_DIR"
-        return 1
-    }
-
-    [[ -w "$DEST_DIR" ]] || {
-        fail "Windows export directory not writable: $DEST_DIR"
-        return 1
-    }
-
-    local testfile="${DEST_DIR}/.phoenix-write-test-$$"
-
-    if ! printf 'test\n' > "$testfile"; then
-
-        fail "Windows NTFS write test failed"
-        return 1
-
-    fi
-
-    if ! rm -f -- "$testfile"; then
-
-        fail "Cannot remove Windows NTFS test file"
         return 1
 
     fi
@@ -322,58 +346,120 @@ validate_destination() {
 }
 
 # ---------------------------------------------------------------------
-# Staging Helpers
+# Stage Directory
 # ---------------------------------------------------------------------
 
-stage_file() {
+create_stage_directory() {
+
+    [[ -n "$STAGE_DIR" ]] && return 0
+
+    STAGE_DIR=$(
+        mktemp -d "${DEST_DIR}/.phoenix-export.XXXXXXXX"
+    ) || {
+
+        fail "Unable to create Windows staging directory"
+        return 1
+
+    }
+
+    return 0
+}
+
+# ---------------------------------------------------------------------
+# Change-Aware File Preparation
+# ---------------------------------------------------------------------
+
+prepare_file() {
 
     local source="$1"
     local filename="$2"
-    local staged="${STAGE_DIR}/${filename}"
+
+    local destination="${DEST_DIR}/${filename}"
+    local staged
 
     validate_json "$source" || return 1
 
+    # -------------------------------------------------------------
+    # Skip unchanged content.
+    # -------------------------------------------------------------
+
+    if [[ -f "$destination" ]]; then
+
+        if cmp -s -- "$source" "$destination"; then
+
+            UNCHANGED=$((UNCHANGED + 1))
+
+            return 0
+
+        fi
+
+    fi
+
+    # -------------------------------------------------------------
+    # Content has changed or destination is missing.
+    # -------------------------------------------------------------
+
+    create_stage_directory || return 1
+
+    staged="${STAGE_DIR}/${filename}"
+
     if ! cp -- "$source" "$staged"; then
-        fail "Staging failed: $filename"
+
+        fail "Unable to stage: $filename"
         return 1
+
     fi
 
     if ! cmp -s -- "$source" "$staged"; then
-        fail "Staged file verification failed: $filename"
+
+        fail "Staging verification failed: $filename"
         return 1
+
     fi
+
+    CHANGED_FILES+=("$filename")
+    CHANGED_SOURCES+=("$source")
 
     return 0
 }
 
 # ---------------------------------------------------------------------
-# Prepare Export
+# Prepare Required Payload
 # ---------------------------------------------------------------------
 
-prepare_export() {
+prepare_required() {
 
     local file
-    local source
-
-    STAGE_DIR=$(mktemp -d "${DEST_DIR}/.phoenix-export.XXXXXXXX") || {
-        fail "Unable to create NTFS staging directory"
-        return 1
-    }
-
-    log "Preparing export payload"
 
     for file in "${REQUIRED_FILES[@]}"; do
 
-        stage_file "${SRC_DIR}/${file}" "$file" || return 1
+        prepare_file \
+            "${SRC_DIR}/${file}" \
+            "$file" || return 1
 
     done
+
+    return 0
+}
+
+# ---------------------------------------------------------------------
+# Prepare Optional Payload
+# ---------------------------------------------------------------------
+
+prepare_optional() {
+
+    local file
+    local source
 
     for file in "${OPTIONAL_WSL_FILES[@]}"; do
 
         source="${SRC_DIR}/${file}"
 
         if [[ -f "$source" ]]; then
-            stage_file "$source" "$file" || return 1
+
+            prepare_file "$source" "$file" ||
+                return 1
+
         fi
 
     done
@@ -383,7 +469,10 @@ prepare_export() {
         source="${WIN_STATE}/${file}"
 
         if [[ -f "$source" ]]; then
-            stage_file "$source" "$file" || return 1
+
+            prepare_file "$source" "$file" ||
+                return 1
+
         fi
 
     done
@@ -392,37 +481,111 @@ prepare_export() {
 }
 
 # ---------------------------------------------------------------------
-# Publish Export
+# Validate Staged Payload
 # ---------------------------------------------------------------------
 
-publish_export() {
+validate_staged_payload() {
 
-    local file
+    local index
+    local filename
+    local source
     local staged
-    local destination
 
-    log "Publishing validated export payload"
+    for index in "${!CHANGED_FILES[@]}"; do
 
-    for staged in "$STAGE_DIR"/*.json; do
+        filename="${CHANGED_FILES[$index]}"
+        source="${CHANGED_SOURCES[$index]}"
+        staged="${STAGE_DIR}/${filename}"
 
-        [[ -f "$staged" ]] || {
-            fail "Staging directory contains no JSON files"
-            return 1
-        }
+        validate_json "$staged" || return 1
 
-        file="${staged##*/}"
-        destination="${DEST_DIR}/${file}"
+        if ! cmp -s -- "$source" "$staged"; then
 
-        if ! mv -f -- "$staged" "$destination"; then
-
-            fail "Publication failed: $file"
+            fail "Source changed during staging: $filename"
             return 1
 
         fi
 
-        if ! validate_json "$destination"; then
-            fail "Published JSON validation failed: $file"
+    done
+
+    return 0
+}
+
+# ---------------------------------------------------------------------
+# Publish Changed Files
+# ---------------------------------------------------------------------
+
+publish_changed() {
+
+    local filename
+    local staged
+    local destination
+
+    for filename in "${CHANGED_FILES[@]}"; do
+
+        staged="${STAGE_DIR}/${filename}"
+        destination="${DEST_DIR}/${filename}"
+
+        if ! mv -f -- "$staged" "$destination"; then
+
+            fail "Unable to publish: $filename"
             return 1
+
+        fi
+
+        COPIED=$((COPIED + 1))
+
+    done
+
+    return 0
+}
+
+# ---------------------------------------------------------------------
+# Remove Obsolete Optional Files
+# ---------------------------------------------------------------------
+
+remove_obsolete_optional() {
+
+    local file
+    local source
+    local destination
+
+    for file in "${OPTIONAL_WSL_FILES[@]}"; do
+
+        source="${SRC_DIR}/${file}"
+        destination="${DEST_DIR}/${file}"
+
+        if [[ ! -e "$source" && -e "$destination" ]]; then
+
+            if ! rm -f -- "$destination"; then
+
+                fail "Unable to remove obsolete optional file: $file"
+                return 1
+
+            fi
+
+            REMOVED=$((REMOVED + 1))
+
+        fi
+
+    done
+
+    for file in "${OPTIONAL_WINDOWS_FILES[@]}"; do
+
+        source="${WIN_STATE}/${file}"
+        destination="${DEST_DIR}/${file}"
+
+        if [[ ! -e "$source" && -e "$destination" ]]; then
+
+            if ! rm -f -- "$destination"; then
+
+                fail "Unable to remove obsolete optional file: $file"
+                return 1
+
+            fi
+
+            REMOVED=$((REMOVED + 1))
+
         fi
 
     done
@@ -437,23 +600,80 @@ publish_export() {
 verify_export() {
 
     local file
+    local source
+    local destination
+
+    # Required files must always be present and identical.
 
     for file in "${REQUIRED_FILES[@]}"; do
 
-        validate_json "${DEST_DIR}/${file}" || return 1
+        source="${SRC_DIR}/${file}"
+        destination="${DEST_DIR}/${file}"
 
-        if ! cmp -s \
-            "${SRC_DIR}/${file}" \
-            "${DEST_DIR}/${file}"; then
+        validate_json "$destination" || return 1
 
-            fail "Export verification mismatch: $file"
+        if ! cmp -s -- "$source" "$destination"; then
+
+            fail "Required export verification failed: $file"
             return 1
 
         fi
 
     done
 
-    log "Required export files verified"
+    # Optional WSL files must match when present.
+
+    for file in "${OPTIONAL_WSL_FILES[@]}"; do
+
+        source="${SRC_DIR}/${file}"
+        destination="${DEST_DIR}/${file}"
+
+        if [[ -f "$source" ]]; then
+
+            validate_json "$destination" || return 1
+
+            if ! cmp -s -- "$source" "$destination"; then
+
+                fail "Optional export verification failed: $file"
+                return 1
+
+            fi
+
+        elif [[ -e "$destination" ]]; then
+
+            fail "Obsolete optional file remains: $file"
+            return 1
+
+        fi
+
+    done
+
+    # Optional Windows telemetry must also match.
+
+    for file in "${OPTIONAL_WINDOWS_FILES[@]}"; do
+
+        source="${WIN_STATE}/${file}"
+        destination="${DEST_DIR}/${file}"
+
+        if [[ -f "$source" ]]; then
+
+            validate_json "$destination" || return 1
+
+            if ! cmp -s -- "$source" "$destination"; then
+
+                fail "Windows telemetry verification failed: $file"
+                return 1
+
+            fi
+
+        elif [[ -e "$destination" ]]; then
+
+            fail "Obsolete Windows telemetry remains: $file"
+            return 1
+
+        fi
+
+    done
 
     return 0
 }
@@ -464,24 +684,28 @@ verify_export() {
 
 main() {
 
-    log "========================================"
-    log "Phoenix State Export v2.2 starting"
-    log "Source=${SRC_DIR}"
-    log "Destination=${DEST_DIR}"
-
     validate_status || return 1
 
     validate_sources || return 1
 
     validate_destination || return 1
 
-    prepare_export || return 1
+    prepare_required || return 1
 
-    publish_export || return 1
+    prepare_optional || return 1
+
+    validate_staged_payload || return 1
+
+    publish_changed || return 1
+
+    remove_obsolete_optional || return 1
 
     verify_export || return 1
 
-    log "Phoenix State Export completed successfully"
+    # Keep routine logging compact.
+
+    log \
+        "Export successful: copied=${COPIED}, unchanged=${UNCHANGED}, removed=${REMOVED}"
 
     return 0
 }
