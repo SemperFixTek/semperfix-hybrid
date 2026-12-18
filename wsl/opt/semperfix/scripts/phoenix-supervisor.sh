@@ -235,12 +235,12 @@ log "Phoenix Supervisor starting for role=${ROLE}"
 # shellcheck disable=SC2034
 main() {
 
+    local heartbeat_status="not_applicable"
     local handshake_status="not_applicable"
     local verify_status="not_applicable"
     local activate_status="not_applicable"
-    local mesh_status="not_applicable"
-    local heartbeat_status="not_applicable"
     local quic_status="not_applicable"
+    local mesh_status="not_applicable"
 
     case "$ROLE" in
 
