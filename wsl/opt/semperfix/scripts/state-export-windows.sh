@@ -10,21 +10,22 @@
 #   Export validated Phoenix telemetry from WSL to Windows NTFS
 #   for Syncthing distribution.
 #
-# Safety:
+# Features:
 #   - Strict JSON validation
 #   - Canonical Status integrity checks
 #   - Supervisor cycle verification
-#   - Required and optional file manifests
+#   - Required/optional file manifests
 #   - Change-aware copying
 #   - Staged file publication
 #   - Source and destination verification
 #   - Export commit manifest with SHA-256 hashes
 #   - No automatic optional-file deletion
 #   - Concurrent execution protection
-#   - Explicit nonzero exit status on failure
+#   - Nonzero exit status on failure
 #
 # IMPORTANT:
-#   Receiving mirror must validate the export manifest.
+#   Receiving mirror must verify manifest hashes before
+#   accepting a generation.
 # =====================================================================
 
 set -euo pipefail
@@ -53,7 +54,8 @@ MANIFEST_NAME="phoenix-export-manifest.json"
 # ---------------------------------------------------------------------
 
 if [[ ! -f "$CORE_SCRIPT" ]]; then
-    printf 'ERROR: Phoenix core missing: %s\n' "$CORE_SCRIPT" >&2
+    printf 'ERROR: Missing Phoenix core: %s\n' \
+        "$CORE_SCRIPT" >&2
     exit 1
 fi
 
@@ -101,18 +103,15 @@ fail() {
 
 check_dependencies() {
 
-    local command_name
+    local cmd
 
-    for command_name in \
-        jq cmp cp mv stat date \
-        sha256sum mktemp flock rm
+    for cmd in \
+        jq cmp cp mv stat date sha256sum mktemp flock rm
     do
-
-        if ! command -v "$command_name" >/dev/null 2>&1; then
-            fail "Required command missing: $command_name"
+        command -v "$cmd" >/dev/null 2>&1 || {
+            fail "Missing command: $cmd"
             return 1
-        fi
-
+        }
     done
 
     return 0
@@ -129,12 +128,10 @@ acquire_lock() {
         return 1
     }
 
-    if ! flock -n 200; then
-
-        fail "State export already running"
+    flock -n 200 || {
+        fail "Export already running"
         return 1
-
-    fi
+    }
 
     return 0
 }
@@ -150,10 +147,10 @@ UNCHANGED=0
 
 ACTIVE_FILES=()
 ACTIVE_SOURCES=()
-
 CHANGED_FILES=()
 
 EXPORT_CYCLE=""
+EXPORT_ROLE=""
 
 # ---------------------------------------------------------------------
 # Cleanup
@@ -162,7 +159,10 @@ EXPORT_CYCLE=""
 cleanup() {
 
     if [[ -n "$STAGE_DIR" && -d "$STAGE_DIR" ]]; then
-        rm -rf -- "$STAGE_DIR" || true
+
+        rm -rf -- "$STAGE_DIR" ||
+            log_error "Failed to remove staging directory"
+
     fi
 }
 
@@ -224,43 +224,46 @@ validate_json() {
 
 validate_status() {
 
-    local role
     local freshness
 
     validate_json "$STATUS_JSON" || return 1
 
+    # Phoenix v2.2 currently publishes integrity flags as
+    # strings. Accept both string and native boolean forms.
+
     if ! jq -e '
-    (.meta.schema_valid == true or
-     .meta.schema_valid == "true")
-    and
-    (.meta.cycle_valid == true or
-     .meta.cycle_valid == "true")
-' "$STATUS_JSON" >/dev/null 2>&1; then
+        (.meta.schema_valid == true or
+         .meta.schema_valid == "true")
+        and
+        (.meta.cycle_valid == true or
+         .meta.cycle_valid == "true")
+    ' "$STATUS_JSON" >/dev/null 2>&1; then
 
-    fail "Canonical Status integrity invalid"
-    return 1
-fi
+        fail "Canonical Status integrity invalid"
+        return 1
 
-    role=$(
+    fi
+
+    EXPORT_ROLE=$(
         jq -r '.node.role // "UNKNOWN"' "$STATUS_JSON"
-    )
+    ) || return 1
 
-    case "$role" in
+    case "$EXPORT_ROLE" in
 
         SECONDARY-PASSIVE|SECONDARY-ACTIVE)
             ;;
 
         *)
-            fail "Unsupported export role: $role"
+            fail "Unsupported export role: $EXPORT_ROLE"
             return 1
             ;;
 
     esac
 
     if [[ -n "${NODE_ROLE:-}" &&
-          "$NODE_ROLE" != "$role" ]]; then
+          "$NODE_ROLE" != "$EXPORT_ROLE" ]]; then
 
-        fail "Configured role differs from Status role"
+        fail "Role mismatch: configured=$NODE_ROLE status=$EXPORT_ROLE"
         return 1
 
     fi
@@ -268,10 +271,10 @@ fi
     freshness=$(
         jq -r '.meta.freshness_valid // "unknown"' \
             "$STATUS_JSON"
-    )
+    ) || return 1
 
     if [[ "$freshness" != "true" ]]; then
-        log_warn "Status freshness_valid=${freshness}"
+        log_warn "Status freshness_valid=$freshness"
     fi
 
     return 0
@@ -291,7 +294,7 @@ validate_source_age() {
     now=$(date +%s)
 
     modified=$(stat -c %Y "$file") || {
-        fail "Cannot stat source: $file"
+        fail "Cannot stat: $file"
         return 1
     }
 
@@ -323,7 +326,7 @@ validate_cycle() {
 
     if [[ "$cycle" != "$EXPORT_CYCLE" ]]; then
 
-        fail "Cycle mismatch: ${filename}, expected=${EXPORT_CYCLE}, actual=${cycle:-missing}"
+        fail "Cycle mismatch: $filename expected=$EXPORT_CYCLE actual=${cycle:-missing}"
         return 1
 
     fi
@@ -339,6 +342,7 @@ validate_sources() {
 
     local file
     local source
+    local status_cycle
 
     for file in "${REQUIRED_FILES[@]}"; do
 
@@ -352,6 +356,17 @@ validate_sources() {
 
     done
 
+    status_cycle=$(
+        jq -r '.meta.supervisor_cycle // empty' "$STATUS_JSON"
+    ) || return 1
+
+    if [[ "$status_cycle" != "$EXPORT_CYCLE" ]]; then
+
+        fail "Status cycle mismatch: expected=$EXPORT_CYCLE actual=${status_cycle:-missing}"
+        return 1
+
+    fi
+
     validate_source_age "$STATUS_JSON" || return 1
     validate_source_age "$SUP_JSON" || return 1
 
@@ -364,14 +379,13 @@ validate_sources() {
 
 validate_destination() {
 
-    [[ -d "$DEST_DIR" && ! -L "$DEST_DIR" ]] || {
-        fail "Windows destination unavailable"
-        return 1
-    }
+    [[ -d "$DEST_DIR" &&
+       ! -L "$DEST_DIR" &&
+       -w "$DEST_DIR" ]] || {
 
-    [[ -w "$DEST_DIR" ]] || {
-        fail "Windows destination not writable"
+        fail "Windows destination unavailable or not writable: $DEST_DIR"
         return 1
+
     }
 
     return 0
@@ -389,7 +403,7 @@ create_stage_directory() {
         mktemp -d "${DEST_DIR}/.phoenix-export.XXXXXXXX"
     ) || {
 
-        fail "Unable to create NTFS staging directory"
+        fail "Cannot create NTFS staging directory"
         return 1
 
     }
@@ -405,24 +419,21 @@ prepare_file() {
 
     local source="$1"
     local filename="$2"
-
     local destination="${DEST_DIR}/${filename}"
     local staged
 
     validate_json "$source" || return 1
 
-    ACTIVE_FILES+=("$filename")
-    ACTIVE_SOURCES+=("$source")
-
-    # Reject unsafe destination entries.
-
     if [[ -L "$destination" ||
           ( -e "$destination" && ! -f "$destination" ) ]]; then
 
-        fail "Unsafe destination entry: $destination"
+        fail "Unsafe destination: $destination"
         return 1
 
     fi
+
+    ACTIVE_FILES+=("$filename")
+    ACTIVE_SOURCES+=("$source")
 
     # Skip unchanged contents.
 
@@ -449,7 +460,7 @@ prepare_file() {
 
     if ! cmp -s -- "$source" "$staged"; then
 
-        fail "Staging verification failed: $filename"
+        fail "Staging mismatch: $filename"
         return 1
 
     fi
@@ -516,15 +527,15 @@ prepare_optional() {
 
 verify_prepared_sources() {
 
-    local index
+    local i
     local filename
     local source
     local comparison
 
-    for index in "${!ACTIVE_FILES[@]}"; do
+    for i in "${!ACTIVE_FILES[@]}"; do
 
-        filename="${ACTIVE_FILES[$index]}"
-        source="${ACTIVE_SOURCES[$index]}"
+        filename="${ACTIVE_FILES[$i]}"
+        source="${ACTIVE_SOURCES[$i]}"
 
         comparison="${DEST_DIR}/${filename}"
 
@@ -554,15 +565,12 @@ verify_prepared_sources() {
 publish_changed() {
 
     local filename
-    local staged
-    local destination
 
     for filename in "${CHANGED_FILES[@]}"; do
 
-        staged="${STAGE_DIR}/${filename}"
-        destination="${DEST_DIR}/${filename}"
-
-        if ! mv -f -- "$staged" "$destination"; then
+        if ! mv -f -- \
+            "${STAGE_DIR}/${filename}" \
+            "${DEST_DIR}/${filename}"; then
 
             fail "Publication failed: $filename"
             return 1
@@ -582,22 +590,22 @@ publish_changed() {
 
 verify_published() {
 
-    local index
+    local i
     local filename
     local source
     local destination
 
-    for index in "${!ACTIVE_FILES[@]}"; do
+    for i in "${!ACTIVE_FILES[@]}"; do
 
-        filename="${ACTIVE_FILES[$index]}"
-        source="${ACTIVE_SOURCES[$index]}"
+        filename="${ACTIVE_FILES[$i]}"
+        source="${ACTIVE_SOURCES[$i]}"
         destination="${DEST_DIR}/${filename}"
 
         validate_json "$destination" || return 1
 
         if ! cmp -s -- "$source" "$destination"; then
 
-            fail "Published file mismatch: $filename"
+            fail "Published mismatch: $filename"
             return 1
 
         fi
@@ -613,11 +621,10 @@ verify_published() {
 
 build_manifest() {
 
-    local index
+    local i
     local filename
     local source
     local hash
-
     local files_json="{}"
     local manifest
 
@@ -625,31 +632,31 @@ build_manifest() {
 
     manifest="${STAGE_DIR}/${MANIFEST_NAME}"
 
-    for index in "${!ACTIVE_FILES[@]}"; do
+    for i in "${!ACTIVE_FILES[@]}"; do
 
-        filename="${ACTIVE_FILES[$index]}"
-        source="${ACTIVE_SOURCES[$index]}"
+        filename="${ACTIVE_FILES[$i]}"
+        source="${ACTIVE_SOURCES[$i]}"
 
         hash=$(sha256sum "$source") || {
-            fail "Unable to hash: $filename"
+            fail "Hash failed: $filename"
             return 1
         }
 
         hash="${hash%% *}"
 
         files_json=$(
-            jq -c \
+            jq -cn \
+                --argjson obj "$files_json" \
                 --arg name "$filename" \
                 --arg digest "$hash" \
-                '. + {($name): $digest}' \
-                <<< "$files_json"
+                '$obj + {($name): $digest}'
         ) || return 1
 
     done
 
     if ! jq -n \
         --arg cycle "$EXPORT_CYCLE" \
-        --arg role "$NODE_ROLE" \
+        --arg role "$EXPORT_ROLE" \
         --arg timestamp "$(date -Iseconds)" \
         --argjson files "$files_json" \
         '{
@@ -660,7 +667,7 @@ build_manifest() {
             files: $files
         }' > "$manifest"; then
 
-        fail "Unable to build export manifest"
+        fail "Cannot build export manifest"
         return 1
 
     fi
@@ -687,7 +694,7 @@ commit_manifest() {
 
     fi
 
-    # Avoid rewriting an identical manifest.
+    # Avoid rewriting identical manifests.
 
     if [[ -f "$destination" ]] &&
        cmp -s -- "$staged" "$destination"; then
@@ -698,7 +705,7 @@ commit_manifest() {
 
     if ! mv -f -- "$staged" "$destination"; then
 
-        fail "Unable to commit export manifest"
+        fail "Manifest commit failed"
         return 1
 
     fi
@@ -712,8 +719,6 @@ commit_manifest() {
 
 main() {
 
-    local supervisor_cycle
-
     check_dependencies || return 1
 
     acquire_lock || return 1
@@ -722,43 +727,36 @@ main() {
 
     validate_destination || return 1
 
-    # Capture the current Supervisor cycle.
+    validate_json "$SUP_JSON" || return 1
 
-    supervisor_cycle=$(
+    EXPORT_CYCLE=$(
         jq -r '.supervisor_cycle // empty' "$SUP_JSON"
     ) || return 1
 
-    if [[ ! "$supervisor_cycle" =~ ^[0-9]+$ ]]; then
-
+    if [[ ! "$EXPORT_CYCLE" =~ ^[0-9]+$ ]]; then
         fail "Invalid Supervisor cycle"
         return 1
-
     fi
 
-    EXPORT_CYCLE="$supervisor_cycle"
+    # Supervisor-managed execution must match the current
+    # published cycle. Standalone execution uses that cycle.
 
-# -------------------------------------------------------------
-# Supervisor execution context validation
-# -------------------------------------------------------------
+    case "${SUPERVISOR_CYCLE:-standalone}" in
 
-case "${SUPERVISOR_CYCLE:-standalone}" in
+        standalone|"")
+            log "Standalone export: using published cycle=$EXPORT_CYCLE"
+            ;;
 
-    standalone|"")
-        # Phoenix core uses "standalone" for manual execution.
-        # The published Supervisor cycle remains authoritative.
-        log "Standalone export: using published cycle=${EXPORT_CYCLE}"
-        ;;
+        *)
+            if [[ "$SUPERVISOR_CYCLE" != "$EXPORT_CYCLE" ]]; then
 
-    *)
-        # When Supervisor invokes us, its exported cycle must
-        # match the cycle recorded in phoenix-supervisor.json.
-        if [[ "$SUPERVISOR_CYCLE" != "$EXPORT_CYCLE" ]]; then
-            fail "Supervisor cycle environment mismatch: environment=${SUPERVISOR_CYCLE}, published=${EXPORT_CYCLE}"
-            return 1
-        fi
-        ;;
+                fail "Supervisor cycle environment mismatch: environment=$SUPERVISOR_CYCLE published=$EXPORT_CYCLE"
+                return 1
 
-esac
+            fi
+            ;;
+
+    esac
 
     validate_sources || return 1
 
@@ -768,7 +766,7 @@ esac
 
     verify_prepared_sources || return 1
 
-    # Recheck validity before publication.
+    # Recheck source integrity before publication.
 
     validate_sources || return 1
 
@@ -776,16 +774,13 @@ esac
 
     verify_published || return 1
 
-    # Build a manifest describing the published contents.
-
     build_manifest || return 1
 
-    # Commit the complete generation last.
+    # Publish the generation manifest last.
 
     commit_manifest || return 1
 
-    log \
-        "Export committed: cycle=${EXPORT_CYCLE}, copied=${COPIED}, unchanged=${UNCHANGED}"
+    log "Export committed: cycle=$EXPORT_CYCLE, copied=$COPIED, unchanged=$UNCHANGED"
 
     return 0
 }
