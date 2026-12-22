@@ -7,232 +7,421 @@
 # Role: All roles (controller/responder/coordinator)
 # Refactor: 2026-12-17 — v2.2 role model upgrade + optional features
 # Maintainer: SemperFix Automation (Bruce)
+#
+# Purpose:
+#   Coordinate Phoenix workers, publish Supervisor and Status
+#   telemetry, manage transport, and invoke role decision engines.
+#
+# Safety:
+#   - Non-overlapping execution
+#   - Worker exit-code validation
+#   - JSON syntax validation
+#   - Supervisor cycle validation
+#   - Separate execution and observation results
+#   - Fail-closed decision gating
+#   - Transport error propagation
+#   - Role-aware orchestration
 # =====================================================================
 
 set -euo pipefail
 
 umask 002
+
 export LC_ALL=C.UTF-8
 export LANG=C.UTF-8
 
-# shellcheck disable=SC1091
-source /opt/semperfix/scripts/phoenix-core.sh
+# ---------------------------------------------------------------------
+# Shared Phoenix libraries
+# ---------------------------------------------------------------------
+
+SCRIPT_DIR="/opt/semperfix/scripts"
 
 # shellcheck disable=SC1091
-source /opt/semperfix/scripts/phoenix-json.sh
+source "${SCRIPT_DIR}/phoenix-core.sh"
+
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/phoenix-json.sh"
 
 phoenix_init
 
+# ---------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------
+
 SUP_FILE="${STATE_DIR}/phoenix-supervisor.json"
+STATUS_FILE="${STATE_DIR}/phoenix-status.json"
+
 LOGFILE="${LOG_DIR}/phoenix-supervisor.log"
 LOCKFILE="/run/lock/phoenix-supervisor.lock"
-SCRIPT_DIR="/opt/semperfix/scripts"
-
-if [[ ! -e "$LOGFILE" ]]; then
-    : > "$LOGFILE"
-fi
 
 # shellcheck disable=SC2034
 PHOENIX_LOGFILE="$LOGFILE"
 
+ROLE="$NODE_ROLE"
+
+# ---------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------
+
 log() {
     phoenix_log_file "INFO" "$*"
+}
+
+log_warn() {
+    phoenix_log_file "WARN" "$*"
 }
 
 log_error() {
     phoenix_log_file "ERROR" "$*"
 }
 
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
 # Locking
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
 
 exec 200>"$LOCKFILE"
 
-flock -n 200 || {
-    log "Supervisor already running"
+if ! flock -n 200; then
+    log_warn "Supervisor already running"
     exit 0
-}
+fi
 
-# ------------------------------------------------------------
-# Supervisor Workflow Cycle
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
+# Supervisor cycle
+# ---------------------------------------------------------------------
 
 SUPERVISOR_CYCLE=$(date +%s)
 
 export SUPERVISOR_CYCLE
 
 log "Supervisor cycle=${SUPERVISOR_CYCLE}"
+log "Supervisor role=${ROLE}"
 
-# ------------------------------------------------------------
-# Workers
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
+# Worker execution tracking
+# ---------------------------------------------------------------------
 
-run_handshake() {
-    $SCRIPT_DIR/mesh-handshake.sh || true
+WORKER_FAILURES=0
+WORKER_RESULTS=()
+
+WORKER_OBSERVATION="unknown"
+
+WORKER_EXECUTION_VALID="true"
+
+# ---------------------------------------------------------------------
+# Validated Worker Runner
+# ---------------------------------------------------------------------
+
+run_validated_worker() {
+
+    local worker="$1"
+    local script="$2"
+    local output_file="$3"
+    local status_key="$4"
+
+    local exit_code=0
+    local cycle=""
+    local observation="unknown"
+
+    WORKER_OBSERVATION="unknown"
+
+    # Execute the worker and preserve its exit code.
+
+    if "$SCRIPT_DIR/$script"; then
+        exit_code=0
+    else
+        exit_code=$?
+    fi
+
+    if (( exit_code != 0 )); then
+
+        log_error \
+            "Worker execution failed: ${worker}, exit=${exit_code}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:execution_failed")
+
+        return 1
+    fi
+
+    # Require a readable regular file.
+
+    if [[ ! -f "$output_file" ||
+          ! -r "$output_file" ||
+          -L "$output_file" ]]; then
+
+        log_error "Worker output unavailable: ${worker}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:output_missing")
+
+        return 1
+    fi
+
+    # Validate exactly one JSON object.
+
+    if ! jq -s -e '
+        length == 1 and
+        (.[0] | type == "object")
+    ' "$output_file" >/dev/null 2>&1; then
+
+        log_error "Worker JSON invalid: ${worker}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:json_invalid")
+
+        return 1
+    fi
+
+    # Validate Supervisor cycle.
+
+    if ! cycle=$(
+        jq -r '.supervisor_cycle // empty' "$output_file"
+    ); then
+
+        log_error "Worker cycle unreadable: ${worker}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:cycle_unreadable")
+
+        return 1
+    fi
+
+    if [[ "$cycle" != "$SUPERVISOR_CYCLE" ]]; then
+
+        log_error \
+            "Worker cycle mismatch: ${worker}, expected=${SUPERVISOR_CYCLE}, actual=${cycle:-missing}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:cycle_invalid")
+
+        return 1
+    fi
+
+    # Read observation only after execution and cycle validation.
+
+    if ! observation=$(
+        jq -r --arg key "$status_key" \
+            '.[$key] // "unknown"' "$output_file"
+    ); then
+
+        log_error "Worker observation unreadable: ${worker}"
+
+        WORKER_FAILURES=$((WORKER_FAILURES + 1))
+        WORKER_RESULTS+=("${worker}:observation_unreadable")
+
+        return 1
+    fi
+
+    case "$observation" in
+
+        pass|fail)
+
+            WORKER_OBSERVATION="$observation"
+
+            WORKER_RESULTS+=("${worker}:${observation}")
+
+            return 0
+            ;;
+
+        *)
+
+            log_error \
+                "Worker observation invalid: ${worker}, value=${observation}"
+
+            WORKER_FAILURES=$((WORKER_FAILURES + 1))
+            WORKER_RESULTS+=("${worker}:observation_invalid")
+
+            return 1
+            ;;
+
+    esac
 }
 
-run_verify() {
-    $SCRIPT_DIR/mesh-verify.sh || true
-}
-
-run_activate() {
-    $SCRIPT_DIR/mesh-activate.sh || true
-}
-
-run_mesh() {
-    $SCRIPT_DIR/mesh-status.sh || true
-}
-
-run_heartbeat() {
-    $SCRIPT_DIR/phoenix-heartbeat.sh || true
-}
-
-run_quic() {
-    $SCRIPT_DIR/phoenix-quic-client.sh || true
-}
-
-run_failover() {
-    $SCRIPT_DIR/phoenix-failover.sh || true
-}
-
-run_descalate() {
-    $SCRIPT_DIR/phoenix-descalate.sh || true
-}
-
-run_recovery() {
-    $SCRIPT_DIR/phoenix-recover.sh || true
-}
-
-run_promote () {
-    $SCRIPT_DIR/phoenix-promote.sh || true
-}
+# ---------------------------------------------------------------------
+# Transport
+# ---------------------------------------------------------------------
 
 run_state_mirror() {
+
     local direction="$1"
     local script="$2"
-    local output
-    local status
+    local output=""
+    local status=0
 
     if output=$("$SCRIPT_DIR/$script" 2>&1); then
-        log "State mirror from ${direction} completed"
+
+        log "State mirror completed: ${direction}"
+
+        return 0
+
     else
+
         status=$?
-        log_error "State mirror from ${direction} failed (exit status ${status})"
+
+        log_error \
+            "State mirror failed: ${direction}, exit=${status}"
+
         if [[ -n "$output" ]]; then
-            log_error "State mirror output: ${output}"
-        else
-            log_error "State mirror produced no diagnostic output"
+            log_error "Transport diagnostics: ${output}"
         fi
+
+        return "$status"
+
     fi
 }
 
 run_state_wsl_2_windows() {
+
     run_state_mirror "wsl to windows" "state-export-windows.sh"
 }
 
 run_state_windows_2_wsl() {
+
     run_state_mirror "windows to wsl" "state-mirror-secondary.sh"
 }
 
-# ------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
+# Decision engines
+# ---------------------------------------------------------------------
 
-read_state_value() {
+run_decision_engine() {
 
-    local file="$1"
-    local key="$2"
+    local name="$1"
+    local script="$2"
+    local status=0
 
-    jq -r \
-        ".${key} // \"unknown\"" "$file" 2>/dev/null || echo "unknown"
+    if "$SCRIPT_DIR/$script"; then
+
+        log "Decision engine completed: ${name}"
+
+        return 0
+
+    else
+
+        status=$?
+
+        log_error \
+            "Decision engine failed: ${name}, exit=${status}"
+
+        return "$status"
+
+    fi
 }
 
-validate_worker_cycle() {
+# ---------------------------------------------------------------------
+# Canonical Status validation
+# ---------------------------------------------------------------------
 
-    local file="$1"
-    local worker="$2"
+validate_status_publication() {
 
+    local schema
     local cycle
+    local freshness
+    local published_cycle
 
-    if [[ ! -f "$file" ]]; then
+    if [[ ! -f "$STATUS_FILE" ]]; then
 
-        log "${worker} output missing"
+        log_error "Canonical Status file missing"
+        return 1
+
+    fi
+
+    if ! jq -s -e '
+        length == 1 and
+        (.[0] | type == "object")
+    ' "$STATUS_FILE" >/dev/null 2>&1; then
+
+        log_error "Canonical Status JSON invalid"
+        return 1
+
+    fi
+
+    schema=$(
+        jq -r '.meta.schema_valid // "false"' "$STATUS_FILE"
+    )
+
+    cycle=$(
+        jq -r '.meta.cycle_valid // "false"' "$STATUS_FILE"
+    )
+
+    freshness=$(
+        jq -r '.meta.freshness_valid // "false"' "$STATUS_FILE"
+    )
+
+    published_cycle=$(
+        jq -r '.meta.supervisor_cycle // empty' "$STATUS_FILE"
+    )
+
+    if [[ "$schema" != "true" ]]; then
+
+        log_error "Canonical Status schema invalid"
+        return 1
+
+    fi
+
+    if [[ "$cycle" != "true" ]]; then
+
+        log_error "Canonical Status cycle invalid"
+        return 1
+
+    fi
+
+    if [[ "$published_cycle" != "$SUPERVISOR_CYCLE" ]]; then
+
+        log_error \
+            "Canonical Status cycle mismatch: expected=${SUPERVISOR_CYCLE}, actual=${published_cycle:-missing}"
 
         return 1
 
     fi
 
-    cycle=$(
-        jq -r '.supervisor_cycle // empty' "$file" 2>/dev/null
-    )
+    if [[ "$freshness" != "true" ]]; then
 
-    if [[ "$cycle" != "$SUPERVISOR_CYCLE" ]]; then
-        log "${worker} cycle mismatch"
-        log "Expected=${SUPERVISOR_CYCLE}"
-        log "Actual=${cycle:-missing}"
-
-        return 1
+        log_warn "Canonical Status freshness invalid"
 
     fi
 
     return 0
 }
 
-validate_status_publication() {
+# ---------------------------------------------------------------------
+# Supervisor state publication
+# ---------------------------------------------------------------------
 
-        local cycle
-        local schema
-        local freshness
+publish_supervisor_state() {
 
-        [[ -f "${STATE_DIR}/phoenix-status.json" ]] || {
-            log "Status file missing"
-            return 1
-        }
+    if (( WORKER_FAILURES > 0 )); then
+        WORKER_EXECUTION_VALID="false"
+    else
+        WORKER_EXECUTION_VALID="true"
+    fi
 
-        cycle=$(
-            jq -r '.meta.cycle_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
+    json_init "$SUP_FILE"
 
-        schema=$(
-            jq -r '.meta.schema_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
+    phoenix_write_metadata "$SUP_FILE" "supervisor"
 
-        freshness=$(
-            jq -r '.meta.freshness_valid // "false"' \
-            "${STATE_DIR}/phoenix-status.json"
-        )
+    json_set "$SUP_FILE" "supervisor_cycle" "$SUPERVISOR_CYCLE"
+    json_set "$SUP_FILE" "node_role" "$ROLE"
+    json_set "$SUP_FILE" "heartbeat_status" "$heartbeat_status"
+    json_set "$SUP_FILE" "handshake_status" "$handshake_status"
+    json_set "$SUP_FILE" "verify_status" "$verify_status"
+    json_set "$SUP_FILE" "activate_status" "$activate_status"
+    json_set "$SUP_FILE" "quic_status" "$quic_status"
+    json_set "$SUP_FILE" "mesh_status" "$mesh_status"
+    json_set "$SUP_FILE" "worker_execution_valid" "$WORKER_EXECUTION_VALID"
+    json_set "$SUP_FILE" "worker_failures" "$WORKER_FAILURES"
+    json_finalize "$SUP_FILE"
 
-        if [[ "$schema" != "true" ]]; then
-            log "Status schema invalid"
-            return 1
+    "$JSON_PERMS_SCRIPT" "$SUP_FILE"
 
-        fi
-
-        if [[ "$cycle" != "true" ]]; then
-            log "Status cycle invalid"
-            return 1
-
-        fi
-
-        if [[ "$freshness" != "true" ]]; then
-            log "Status freshness invalid"
-        fi
-
-        return 0
+    log "Supervisor state published: cycle=${SUPERVISOR_CYCLE}, worker_failures=${WORKER_FAILURES}"
 }
 
-
-ROLE="$NODE_ROLE"
-
-log "Phoenix Supervisor starting for role=${ROLE}"
-
-# ------------------------------------------------------------
+# ---------------------------------------------------------------------
 # Main
-# ------------------------------------------------------------
-# shellcheck disable=SC2034
+# ---------------------------------------------------------------------
+
 main() {
 
     local heartbeat_status="not_applicable"
@@ -242,171 +431,265 @@ main() {
     local quic_status="not_applicable"
     local mesh_status="not_applicable"
 
+    local status_valid="false"
+
+    # -------------------------------------------------------------
+    # Worker execution
+    # -------------------------------------------------------------
+
     case "$ROLE" in
 
         MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER|SECONDARY-ACTIVE|SECONDARY-PASSIVE)
 
-            log "$ROLE performing full supervisor cycle"
+            log "$ROLE performing validated supervisor cycle"
 
-            run_heartbeat
-            validate_worker_cycle "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat" || true
-            
-            heartbeat_status=$(
-                read_state_value "${STATE_DIR}/phoenix-heartbeat.json" "heartbeat_status"
-            )
-            
-            run_handshake
-            validate_worker_cycle "${STATE_DIR}/mesh-handshake.json" "handshake" || true
-            handshake_status=$(
-                read_state_value "${STATE_DIR}/mesh-handshake.json" "handshake_status"
-            )
+            if run_validated_worker \
+                "heartbeat" \
+                "phoenix-heartbeat.sh" \
+                "${STATE_DIR}/phoenix-heartbeat.json" \
+                "heartbeat_status"; then
 
-            run_verify
-            validate_worker_cycle "${STATE_DIR}/mesh-verify.json" "verify" || true              
-            verify_status=$(
-                read_state_value "${STATE_DIR}/mesh-verify.json" "verify_status"
-            )
+                heartbeat_status="$WORKER_OBSERVATION"
+            else
+                heartbeat_status="unknown"
+            fi
 
-            run_activate
-            validate_worker_cycle "${STATE_DIR}/mesh-activate.json" "activate" || true
-            activate_status=$(
-                read_state_value "${STATE_DIR}/mesh-activate.json" "activate_status"
-            )
+            if run_validated_worker \
+                "handshake" \
+                "mesh-handshake.sh" \
+                "${STATE_DIR}/mesh-handshake.json" \
+                "handshake_status"; then
 
-            run_quic
-            validate_worker_cycle "${STATE_DIR}/quic-client-status.json" "quic" || true
-            
-            quic_status=$(
-                read_state_value "${STATE_DIR}/quic-client-status.json" "quic_status"
-            )
+                handshake_status="$WORKER_OBSERVATION"
+            else
+                handshake_status="unknown"
+            fi
 
-            run_mesh
-            validate_worker_cycle "${STATE_DIR}/mesh-status.json" "mesh" || true
-            
-            mesh_status=$(
-                read_state_value "${STATE_DIR}/mesh-status.json" "overall_status"
-            )
+            if run_validated_worker \
+                "verify" \
+                "mesh-verify.sh" \
+                "${STATE_DIR}/mesh-verify.json" \
+                "verify_status"; then
+
+                verify_status="$WORKER_OBSERVATION"
+            else
+                verify_status="unknown"
+            fi
+
+            if run_validated_worker \
+                "activate" \
+                "mesh-activate.sh" \
+                "${STATE_DIR}/mesh-activate.json" \
+                "activate_status"; then
+
+                activate_status="$WORKER_OBSERVATION"
+            else
+                activate_status="unknown"
+            fi
+
+            if run_validated_worker \
+                "quic" \
+                "phoenix-quic-client.sh" \
+                "${STATE_DIR}/quic-client-status.json" \
+                "quic_status"; then
+
+                quic_status="$WORKER_OBSERVATION"
+            else
+                quic_status="unknown"
+            fi
+
+            if run_validated_worker \
+                "mesh" \
+                "mesh-status.sh" \
+                "${STATE_DIR}/mesh-status.json" \
+                "overall_status"; then
+
+                mesh_status="$WORKER_OBSERVATION"
+            else
+                mesh_status="unknown"
+            fi
 
             ;;
 
-        
         OFFSITE)
 
             log "OFFSITE limited supervisor cycle"
 
-            run_handshake
+            if run_validated_worker \
+                "handshake" \
+                "mesh-handshake.sh" \
+                "${STATE_DIR}/mesh-handshake.json" \
+                "handshake_status"; then
 
-            handshake_status=$(
-                read_state_value \
-                    "${STATE_DIR}/mesh-handshake.json" "handshake_status"
-            )
-
-            verify_status="not_applicable"
-            activate_status="not_applicable"
+                handshake_status="$WORKER_OBSERVATION"
+            else
+                handshake_status="unknown"
+            fi
 
             ;;
 
         *)
 
-            log "Unknown node role: ${ROLE}"
-
-            handshake_status="invalid_role"
-            verify_status="invalid_role"
-            activate_status="invalid_role"
-
+            log_error "Unknown node role: ${ROLE}"
+            return 1
             ;;
 
     esac
 
-    log "cycle=${SUPERVISOR_CYCLE}"
-    log "handshake_status=${handshake_status}"
-    log "verify_status=${verify_status}"
-    log "activate_status=${activate_status}"
+    # -------------------------------------------------------------
+    # Publish Supervisor state
+    # -------------------------------------------------------------
 
-    json_init "$SUP_FILE"
-    
-    phoenix_write_metadata "$SUP_FILE" "supervisor"
-    
-    json_set "$SUP_FILE" "supervisor_cycle" "$SUPERVISOR_CYCLE"
-    json_set "$SUP_FILE" "handshake_status" "$handshake_status"
-    json_set "$SUP_FILE" "verify_status" "$verify_status"
-    json_set "$SUP_FILE" "activate_status" "$activate_status"
+    publish_supervisor_state || return 1
 
-    json_finalize "$SUP_FILE"
-    "$JSON_PERMS_SCRIPT" "$SUP_FILE"
+    # -------------------------------------------------------------
+    # Publish canonical Status
+    # -------------------------------------------------------------
 
-    log "Supervisor state written to $SUP_FILE"
+    if "$SCRIPT_DIR/phoenix-status-write.sh"; then
 
-    "$SCRIPT_DIR/phoenix-status-write.sh"
+        log "Canonical Status writer completed"
 
-    validate_status_publication
+    else
 
-    log "phoenix-status-write.sh executed"
+        log_error "Canonical Status writer failed"
 
-    #
-    ###  Dashboard State Mirroring from secondary to primary
-    #
+        return 1
+
+    fi
+
+    # -------------------------------------------------------------
+    # Validate canonical Status
+    # -------------------------------------------------------------
+
+    if validate_status_publication; then
+
+        status_valid="true"
+
+    else
+
+        status_valid="false"
+
+    fi
+
+    # -------------------------------------------------------------
+    # Worker integrity gate
+    # -------------------------------------------------------------
+
+    if (( WORKER_FAILURES > 0 )); then
+
+        log_error \
+            "Supervisor cycle incomplete: ${WORKER_FAILURES} worker failure(s)"
+
+        log_error \
+            "Transport and automatic role decisions suppressed"
+
+        return 1
+
+    fi
+
+    # -------------------------------------------------------------
+    # Canonical Status integrity gate
+    # -------------------------------------------------------------
+
+    if [[ "$status_valid" != "true" ]]; then
+
+        log_error \
+            "Canonical Status invalid; transport and decisions suppressed"
+
+        return 1
+
+    fi
+
+    # -------------------------------------------------------------
+    # Transport
+    # -------------------------------------------------------------
+
     case "$ROLE" in
 
         MASTERZERO-ACTIVE|MASTERZERO-DEGRADED|MASTERZERO-RECOVER)
 
-            #### Pull state from windows syncthing and send it to wsl
-            log "Running state mirror from windows to wsl"
-            run_state_windows_2_wsl
+            if ! run_state_windows_2_wsl; then
+
+                log_error "Secondary state import failed"
+
+                # Transport failure is observable but does not
+                # automatically mean local workers are unhealthy.
+
+            fi
+
             ;;
 
         SECONDARY-PASSIVE|SECONDARY-ACTIVE)
 
-            #### Pull state from wsl and send it to windows syncthing
-            log "Running state mirror from wsl to windows"
-            run_state_wsl_2_windows
+            if ! run_state_wsl_2_windows; then
+
+                log_error "Secondary state export failed"
+
+                # Continue to the decision gate. Local Status
+                # remains independently validated.
+
+            fi
+
             ;;
 
-            *)
+        OFFSITE)
 
-            log "Unknown node role: ${ROLE}"
-            exit 1
+            log "OFFSITE transport not configured; skipping"
+
             ;;
 
     esac
 
-
-    #
-    # Decision Engines
-    #
+    # -------------------------------------------------------------
+    # Role-specific decision engines
+    # -------------------------------------------------------------
 
     case "$ROLE" in
 
         MASTERZERO-ACTIVE)
 
-            log "Running failover evaluation"
-            run_failover
+            run_decision_engine \
+                "failover" \
+                "phoenix-failover.sh" || return 1
 
             ;;
 
         MASTERZERO-DEGRADED)
 
-            log "Running descalate evaluation"
-            run_descalate
+            run_decision_engine \
+                "descalate" \
+                "phoenix-descalate.sh" || return 1
 
             ;;
 
         MASTERZERO-RECOVER)
 
-            log "Running recover evaluation"
-            run_recovery
+            run_decision_engine \
+                "recover" \
+                "phoenix-recover.sh" || return 1
 
             ;;
 
         SECONDARY-PASSIVE)
-        
-            log "Running promote evaluation"
-            run_promote
 
+            run_decision_engine \
+                "promote" \
+                "phoenix-promote.sh" || return 1
+
+            ;;
+
+        SECONDARY-ACTIVE|OFFSITE)
+
+            # No automatic role decision in this cycle.
             ;;
 
     esac
 
+    log \
+        "Supervisor cycle completed: cycle=${SUPERVISOR_CYCLE}, role=${ROLE}"
+
+    return 0
 }
 
 main "$@"
