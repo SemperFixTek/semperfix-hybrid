@@ -1,0 +1,140 @@
+---
+query: 1 Cluster/system architecture and a separate 1 Telemetry and JSON data flow
+references:
+  - "File: /.github/instructions/mermaid.instructions.md"
+  - "File: /.github/copilot-instructions.md"
+  - |+
+    Reference: <instructions>
+    Here is a list of instruction files that contain rules for working with this codebase.
+    These files are important for understanding the codebase structure, conventions, and best practices.
+    When an instruction file applies to your task (based on its description or applyTo pattern), follow the rules specified in it.
+    If the file content is not already included in the context, use the #tool:read/readFile tool to read it before proceeding. Use the exact value from the <file> element as-is with the tool; do not add or remove prefixes or otherwise modify it.
+    Only load instruction files when they are relevant to the current task. Do not eagerly load all instructions upfront.
+    When modifying or creating files, check for instructions whose applyTo pattern matches the file path and follow them.
+    <instruction>
+    <file>/mnt/c/semperfix/Git/repos/semperfix-hybrid/.github/instructions/mermaid.instructions.md</file>
+    <applyTo>**</applyTo>
+    </instruction>
+    </instructions>
+
+
+    <skills>
+    Here is a list of skills that contain domain specific knowledge on a variety of topics.
+    Each skill comes with a description of the topic and a file path that contains the detailed instructions.
+    When a user asks you to perform a task that falls within the domain of a skill, use the #tool:read/readFile tool to acquire the full instructions from the file URI.
+    <skill>
+    <name>typescript-setup</name>
+    <description>How to set up a new TypeScript project</description>
+    <file>/home/sfx/.vscode-server/bin/c1c08d4bc39acf595a956a93846b9cd257d466af/extensions/TypeScriptTeam.jsts-chat-features/skills/typescript-setup/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>typescript-update</name>
+    <description>Guidance for updating to the newer versions of TypeScript. Use this when you need to upgrade TypeScript or as part of a larger dependency update process.</description>
+    <file>/home/sfx/.vscode-server/bin/c1c08d4bc39acf595a956a93846b9cd257d466af/extensions/TypeScriptTeam.jsts-chat-features/skills/typescript-update/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>agent-customization</name>
+    <description>**WORKFLOW SKILL** — Create, update, review, fix, or debug VS Code agent customization files (.instructions.md, .prompt.md, .agent.md, SKILL.md, copilot-instructions.md, AGENTS.md). USE FOR: saving coding preferences; troubleshooting why instructions/skills/agents are ignored or not invoked; configuring applyTo patterns; defining tool restrictions; creating custom agent modes or specialized workflows; packaging domain knowledge; fixing YAML frontmatter syntax. DO NOT USE FOR: general coding questions (use default agent); runtime debugging or error diagnosis; MCP server configuration (use MCP docs directly); VS Code extension development. INVOKES: file system tools (read/write customization files), ask-questions tool (interview user for requirements), subagents for codebase exploration. FOR SINGLE OPERATIONS: For quick YAML frontmatter fixes or creating a single file from a known pattern, edit the file directly — no skill needed.</description>
+    <file>/home/sfx/.vscode-server/bin/c1c08d4bc39acf595a956a93846b9cd257d466af/extensions/copilot/assets/prompts/skills/agent-customization/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>chronicle</name>
+    <description>Analyze Copilot session history for standup reports, usage tips, session search, and session reindexing. Use when the user asks for a standup, daily summary, usage tips, workflow recommendations, wants to search or find past sessions by keyword/file/PR, wants to reindex their session store, or asks about deleting session data.</description>
+    <file>/home/sfx/.vscode-server/bin/c1c08d4bc39acf595a956a93846b9cd257d466af/extensions/copilot/assets/prompts/skills/chronicle/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>summarize-github-issue-pr-notification</name>
+    <description>Summarizes the content of a GitHub issue, pull request (PR), or notification, providing a concise overview of the main points and key details. ALWAYS use the skill when asked to summarize an issue, PR, or notification.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/summarize-github-issue-pr-notification/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>suggest-fix-issue</name>
+    <description>Given the details of an issue, suggests a fix for the issue.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/suggest-fix-issue/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>form-github-search-query</name>
+    <description>Forms a GitHub search query based on a natural language query and the type of search (issue or PR). This skill helps users create effective search queries to find relevant issues or pull requests on GitHub.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/form-github-search-query/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>show-github-search-result</name>
+    <description>Summarizes the results of a GitHub search query in a human friendly markdown table that is easy to read and understand. ALWAYS use this skill when displaying the results of a GitHub search query.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/show-github-search-result/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>address-pr-comments</name>
+    <description>Address review comments (including Copilot comments) on the active pull request. Use when: responding to PR feedback, fixing review comments, resolving PR threads, implementing requested changes from reviewers, addressing code review, fixing PR issues.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/address-pr-comments/SKILL.md</file>
+    </skill>
+    <skill>
+    <name>create-pull-request</name>
+    <description>Create a GitHub Pull Request from the current or specified branch. Use when: opening a PR, submitting code for review, creating a draft PR, publishing a branch as a pull request, proposing changes to a repository.</description>
+    <file>/home/sfx/.vscode-server/extensions/github.vscode-pull-request-github-0.186.0/src/lm/skills/create-pull-request/SKILL.md</file>
+    </skill>
+    </skills>
+
+
+    <agents>
+    Here is a list of agents that can be used when running a subagent.
+    Each agent has optionally a description with the agent's purpose and expertise. When asked to run a subagent, choose the most appropriate agent from this list.
+    Use the #tool:agent/runSubagent tool with the agent name to run the subagent.
+    <agent>
+    <name>Explore</name>
+    <description>Fast read-only codebase exploration and Q&amp;A subagent. Prefer over manually chaining multiple search and file-reading operations to avoid cluttering the main conversation. Safe to call in parallel. Specify thoroughness: quick, medium, or thorough.</description>
+    <argumentHint>Describe WHAT you're looking for and desired thoroughness (quick/medium/thorough)</argumentHint>
+    </agent>
+    </agents>
+
+generationTime: 2026-12-14T19:18:09.472Z
+id: ff444a4d-d499-4e7b-a332-6995615445fb
+---
+flowchart TD
+    config["phoenix.json configuration"] --> core["phoenix-core initialization"]
+    core --> supervisor["phoenix-supervisor cycle"]
+
+    subgraph workers["Supervisor workers"]
+        heartbeat["phoenix-heartbeat.sh"]
+        handshake["mesh-handshake.sh"]
+        verify["mesh-verify.sh"]
+        activate["mesh-activate.sh"]
+        quic["phoenix-quic-client.sh"]
+        mesh["mesh-status.sh"]
+    end
+
+    supervisor --> heartbeat
+    supervisor --> handshake
+    supervisor --> verify
+    supervisor --> activate
+    supervisor --> quic
+    supervisor --> mesh
+
+    heartbeat --> hbjson["phoenix-heartbeat.json"]
+    handshake --> hsjson["mesh-handshake.json"]
+    verify --> verifyjson["mesh-verify.json"]
+    activate --> activatejson["mesh-activate.json"]
+    quic --> quicjson["quic-client-status.json"]
+    mesh --> meshjson["mesh-status.json"]
+    supervisor --> supjson["phoenix-supervisor.json"]
+
+    hbjson --> writer["phoenix-status-write.sh"]
+    hsjson --> writer
+    verifyjson --> writer
+    activatejson --> writer
+    quicjson --> writer
+    meshjson --> writer
+    supjson --> writer
+
+    writer --> checks["Schema, cycle, and freshness checks"]
+    checks --> status["phoenix-status.json"]
+
+    status --> decisions["Failover, promote, and recovery evaluators"]
+    decisions --> roles["phoenix-role-switch.sh"]
+    roles --> config
+
+    hbjson --> cluster["cluster-view.sh"]
+    meshjson --> cluster
+    quicjson --> cluster
+    status --> cluster
+    cluster --> clusterjson["cluster-view.json"]
+    clusterjson --> perms["json-perms.sh"]
