@@ -160,12 +160,18 @@ $tempFile = Join-Path $StateDir (
     ".windows-heartbeat.{0}.tmp" -f [guid]::NewGuid().ToString("N")
 )
 
+$backupFile = Join-Path $StateDir (
+    ".windows-heartbeat.{0}.bak" -f [guid]::NewGuid().ToString("N")
+)
+
+$published = $false
+
 try {
-    # Serialize the complete heartbeat in memory.
+    # Build JSON entirely in memory.
     $json = $heartbeat | ConvertTo-Json -Depth 4
 
-    # Write UTF-8 without BOM for WSL/jq compatibility.
-    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    # Write UTF-8 without BOM.
+    $utf8 = [System.Text.UTF8Encoding]::new($false)
 
     [System.IO.File]::WriteAllText(
         $tempFile,
@@ -173,7 +179,7 @@ try {
         $utf8
     )
 
-    # Validate the staged JSON before publication.
+    # Validate the staged JSON.
     $stagedJson = [System.IO.File]::ReadAllText(
         $tempFile,
         $utf8
@@ -181,13 +187,13 @@ try {
 
     $null = $stagedJson | ConvertFrom-Json -ErrorAction Stop
 
-    # Publish the complete document.
+    # Publish atomically on the same NTFS volume.
     if ([System.IO.File]::Exists($HeartbeatFile)) {
 
         [System.IO.File]::Replace(
             $tempFile,
             $HeartbeatFile,
-            $null
+            $backupFile
         )
 
     } else {
@@ -199,20 +205,24 @@ try {
 
     }
 
+    $published = $true
+
     Log "Windows heartbeat published atomically to $HeartbeatFile"
 
 } catch {
 
     Log "ERROR: Windows heartbeat publication failed: $_"
-
     throw
 
 } finally {
 
     if ([System.IO.File]::Exists($tempFile)) {
-
         [System.IO.File]::Delete($tempFile)
+    }
 
+    # Only discard the backup after successful publication.
+    if ($published -and [System.IO.File]::Exists($backupFile)) {
+        [System.IO.File]::Delete($backupFile)
     }
 
 }
