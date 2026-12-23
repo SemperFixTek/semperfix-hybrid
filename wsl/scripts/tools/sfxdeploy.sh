@@ -2,7 +2,7 @@
 #This file goes in ~/.bashrc or ~/.bash_profile to add the sfx-deploy function and tab-completion to your shell environment.
 
 sfx-deploy() {
-    local src="/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl/opt/semperfix"
+    local src="/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl"
     local dest="/opt/semperfix"
     local dry_run=0
     local target=""
@@ -39,16 +39,16 @@ sfx-deploy() {
         echo "=== DRY RUN MODE: No files, ownership, or permissions will be modified ==="
     fi
 
-    # Helper to enforce root:semperfix, 755 dirs, and 644 files on logs/
+    # Helper to enforce root:semperfix, 755 dirs, and 664 files on logs/
     _fix_logs_perms() {
         if [ "$dry_run" -eq 1 ]; then
-            echo "[Dry Run] Would enforce root:semperfix, 755 dirs, and 644 files on $dest/logs"
+            echo "[Dry Run] Would enforce root:semperfix, 755 dirs, and 664 files on $dest/logs"
             return 0
         fi
         if [ -d "$dest/logs" ]; then
             sudo chown -R root:semperfix "$dest/logs"
             sudo find "$dest/logs" -type d -exec chmod 755 {} +
-            sudo find "$dest/logs" -type f -exec chmod 644 {} +
+            sudo find "$dest/logs" -type f -exec chmod 664 {} +
         fi
     }
 
@@ -89,7 +89,7 @@ sfx-deploy() {
 # Tab-completion for sfx-deploy
 _sfx-deploy_completions() {
     local cur="${COMP_WORDS[COMP_CWORD]}"
-    local src="/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl/opt/semperfix"
+    local src="/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl"
 
     # Suggest flags if typing '-'
     if [[ "$cur" == -* ]]; then

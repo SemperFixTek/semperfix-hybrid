@@ -16,6 +16,7 @@
 			
 		],
 		"githubPullRequests.assignCreated": "${user}",
-		"better-todo-tree.tree.scanMode": "current file"
+		"better-todo-tree.tree.scanMode": "current file",
+		"powershell.cwd": "semperfix-hybrid"
 	}
 }
