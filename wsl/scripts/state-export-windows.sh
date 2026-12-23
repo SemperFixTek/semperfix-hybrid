@@ -164,6 +164,13 @@ cleanup() {
             log_error "Failed to remove staging directory"
 
     fi
+
+    if [[ -n "$SNAPSHOT_DIR" && -d "$SNAPSHOT_DIR" ]]; then
+
+        rm -rf -- "$SNAPSHOT_DIR" ||
+            log_error "Unable to remove Windows heartbeat snapshot"
+
+    fi
 }
 
 trap cleanup EXIT
@@ -216,6 +223,46 @@ validate_json() {
     fi
 
     return 0
+}
+
+# -------------------------------------------------------------
+# Stable Windows Heartbeat Snapshot
+# -------------------------------------------------------------
+
+WINDOWS_HB_SNAPSHOT=""
+SNAPSHOT_DIR=""
+
+capture_windows_heartbeat() {
+
+    local source="${WIN_STATE}/windows-heartbeat.json"
+    local attempt
+
+    # Windows heartbeat is optional.
+    [[ -f "$source" ]] || return 0
+
+    SNAPSHOT_DIR=$(mktemp -d \
+        "${STATE_DIR}/.windows-heartbeat-snapshot.XXXXXXXX") || {
+        fail "Unable to create heartbeat snapshot directory"
+        return 1
+    }
+
+    WINDOWS_HB_SNAPSHOT="${SNAPSHOT_DIR}/windows-heartbeat.json"
+
+    # Retry only when the captured file is incomplete or invalid.
+    for attempt in 1 2 3; do
+
+        if cp -- "$source" "$WINDOWS_HB_SNAPSHOT" 2>/dev/null &&
+           validate_json "$WINDOWS_HB_SNAPSHOT"; then
+
+            return 0
+        fi
+
+        sleep 0.2
+
+    done
+
+    fail "Unable to capture valid Windows heartbeat snapshot"
+    return 1
 }
 
 # ---------------------------------------------------------------------
@@ -510,10 +557,26 @@ prepare_optional() {
 
     for file in "${OPTIONAL_WINDOWS_FILES[@]}"; do
 
-        source="${WIN_STATE}/${file}"
+        if [[ "$file" == "windows-heartbeat.json" ]]; then
 
-        if [[ -e "$source" || -L "$source" ]]; then
-            prepare_file "$source" "$file" || return 1
+            if [[ -n "$WINDOWS_HB_SNAPSHOT" ]]; then
+
+                prepare_file \
+                    "$WINDOWS_HB_SNAPSHOT" \
+                    "$file" || return 1
+
+            fi
+
+        else
+
+            source="${WIN_STATE}/${file}"
+
+            if [[ -f "$source" ]]; then
+
+                prepare_file "$source" "$file" || return 1
+
+            fi
+
         fi
 
     done
@@ -759,6 +822,8 @@ main() {
     esac
 
     validate_sources || return 1
+
+    capture_windows_heartbeat || return 1
 
     prepare_required || return 1
 
