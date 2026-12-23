@@ -157,24 +157,34 @@ $heartbeat = [ordered]@{
 $ErrorActionPreference = "Stop"
 
 $tempFile = Join-Path $StateDir (
-    ".windows-heartbeat.{0}.tmp" -f [guid\]::NewGuid().ToString("N")
+    ".windows-heartbeat.{0}.tmp" -f [guid]::NewGuid().ToString("N")
 )
 
 try {
-    # Build the entire JSON document in memory.
+    # Serialize the complete heartbeat in memory.
     $json = $heartbeat | ConvertTo-Json -Depth 4
 
-    # Write to a temporary file in the same NTFS directory.
-    $json | Set-Content -LiteralPath $tempFile -Encoding UTF8 -ErrorAction Stop
+    # Write UTF-8 without BOM for WSL/jq compatibility.
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-    # Verify that the temporary file contains valid JSON.
-    $null = Get-Content -LiteralPath $tempFile -Raw -ErrorAction Stop |
-        ConvertFrom-Json -ErrorAction Stop
+    [System.IO.File]::WriteAllText(
+        $tempFile,
+        $json,
+        $utf8
+    )
 
-    # Atomically replace the existing heartbeat when present.
-    if (Test-Path -LiteralPath $HeartbeatFile) {
+    # Validate the staged JSON before publication.
+    $stagedJson = [System.IO.File]::ReadAllText(
+        $tempFile,
+        $utf8
+    )
 
-        [System.IO.File\]::Replace(
+    $null = $stagedJson | ConvertFrom-Json -ErrorAction Stop
+
+    # Publish the complete document.
+    if ([System.IO.File]::Exists($HeartbeatFile)) {
+
+        [System.IO.File]::Replace(
             $tempFile,
             $HeartbeatFile,
             $null
@@ -182,7 +192,7 @@ try {
 
     } else {
 
-        [System.IO.File\]::Move(
+        [System.IO.File]::Move(
             $tempFile,
             $HeartbeatFile
         )
@@ -199,8 +209,10 @@ try {
 
 } finally {
 
-    if (Test-Path -LiteralPath $tempFile) {
-        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    if ([System.IO.File]::Exists($tempFile)) {
+
+        [System.IO.File]::Delete($tempFile)
+
     }
 
 }
