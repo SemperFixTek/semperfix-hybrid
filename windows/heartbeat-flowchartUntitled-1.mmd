@@ -1,0 +1,39 @@
+---
+references:
+  - "File: /windows/tools/windows-heartbeat.ps1"
+generationTime: 2026-12-23T03:32:08.878Z
+---
+flowchart TD
+    A(["Start"]) --> B["Set paths, create state and log directories"]
+    B --> C{"Can WSL start?"}
+    C -->|Yes| D["Log WSL started"]
+    C -->|No| E["Log WSL startup failure"]
+    D --> F["Read Phoenix config through WSL"]
+    E --> F
+
+    F --> G{"Config available and parseable?"}
+    G -->|Yes| H["Extract node, Syncthing, peer, and QUIC settings"]
+    G -->|No| I["Log config read or parse failure; use null config"]
+    H --> J["Check Syncthing process and API ping"]
+    I --> J
+
+    J --> K["Check QUIC endpoint"]
+    K --> L["Detect Windows IP from default route or fallback"]
+    L --> M["Read WSL IP"]
+    M --> N["Check Windows firewall profiles"]
+    N --> O["Build heartbeat object with timestamp, status, and IP data"]
+
+    O --> P["Set stop-on-error; create unique temporary path"]
+    P --> Q["Serialize JSON, write temp file, and validate JSON"]
+    Q --> R{"Heartbeat file already exists?"}
+    R -->|Yes| S["Atomically replace existing heartbeat"]
+    R -->|No| T["Move temp file to heartbeat path"]
+    S --> U["Log successful publication"]
+    T --> U
+
+    Q -.->|Exception| V["Log publication failure and rethrow"]
+    S -.->|Exception| V
+    T -.->|Exception| V
+    U --> W["Finally: remove temp file if present"]
+    V --> W
+    W --> X(["Exit"])

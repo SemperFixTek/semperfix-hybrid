@@ -149,5 +149,58 @@ $heartbeat = [ordered]@{
     phoenix_quic_port   = $phoenix_quic_port
 }
 
-$heartbeat | ConvertTo-Json -Depth 4 | Set-Content -Path $HeartbeatFile -Encoding UTF8
-Log "Windows heartbeat written to $HeartbeatFile"
+# ---------------------------------------------------------
+# Atomic Windows Heartbeat Publication
+# Phoenix v2.2
+# ---------------------------------------------------------
+
+$ErrorActionPreference = "Stop"
+
+$tempFile = Join-Path $StateDir (
+    ".windows-heartbeat.{0}.tmp" -f [guid\]::NewGuid().ToString("N")
+)
+
+try {
+    # Build the entire JSON document in memory.
+    $json = $heartbeat | ConvertTo-Json -Depth 4
+
+    # Write to a temporary file in the same NTFS directory.
+    $json | Set-Content -LiteralPath $tempFile -Encoding UTF8 -ErrorAction Stop
+
+    # Verify that the temporary file contains valid JSON.
+    $null = Get-Content -LiteralPath $tempFile -Raw -ErrorAction Stop |
+        ConvertFrom-Json -ErrorAction Stop
+
+    # Atomically replace the existing heartbeat when present.
+    if (Test-Path -LiteralPath $HeartbeatFile) {
+
+        [System.IO.File\]::Replace(
+            $tempFile,
+            $HeartbeatFile,
+            $null
+        )
+
+    } else {
+
+        [System.IO.File\]::Move(
+            $tempFile,
+            $HeartbeatFile
+        )
+
+    }
+
+    Log "Windows heartbeat published atomically to $HeartbeatFile"
+
+} catch {
+
+    Log "ERROR: Windows heartbeat publication failed: $_"
+
+    throw
+
+} finally {
+
+    if (Test-Path -LiteralPath $tempFile) {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    }
+
+}
