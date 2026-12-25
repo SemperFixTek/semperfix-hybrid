@@ -102,7 +102,8 @@ vacuum_telemetry() {
 
     log "Telemetry vacuum complete"
 }
- vacuum_telemetry
+# TODO For future retirement, commented out for now to disable.
+# vacuum_telemetry
 
 # ------------------------------------------------------------
 # 3. Unit control helpers
