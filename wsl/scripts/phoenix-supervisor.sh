@@ -673,9 +673,9 @@ main() {
 
         SECONDARY-PASSIVE)
 
-            run_decision_engine \
-                "promote" \
-                "phoenix-promote.sh" || return 1
+        #    run_decision_engine \
+        #        "promote" \
+        #        "phoenix-promote.sh" || return 1
 
             ;;
 
