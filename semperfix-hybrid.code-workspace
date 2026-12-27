@@ -10,7 +10,7 @@
 			"path": "../../../../../../opt/semperfix"
 		},
 		{
-			"path": "../../../MasterZero"
+			"path": "../../.."
 		}
 	],
 	"settings": {
