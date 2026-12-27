@@ -60,6 +60,7 @@ try {
     Add-Content -LiteralPath $corruptTarget -Value 'DISPOSABLE_TEST_CORRUPTION'
     $results += Invoke-Case 'Corrupted payload' $corrupt $false
 
+<<<<<<< HEAD
     # Change exactly one byte, preserving the file size. This isolates SHA-256 validation.
     $sameSize = New-TestCopy 'same-size-corruption'
     $sameTarget = Join-Path $sameSize 'releases\phoenix-shared\000001\templates\distribution-policy.json'
@@ -83,6 +84,12 @@ try {
     $results | Format-Table -AutoSize
     if (@($results | Where-Object Result -eq 'FAIL').Count -gt 0) { throw 'One or more tests did not behave as expected.' }
     Write-Host 'ALL FOUR TEST CASES PASSED.' -ForegroundColor Green
+=======
+    Write-Host "`n=== SUMMARY ==="
+    $results | Format-Table -AutoSize
+    if (@($results | Where-Object Result -eq 'FAIL').Count -gt 0) { throw 'One or more tests did not behave as expected.' }
+    Write-Host 'ALL THREE TEST CASES PASSED.' -ForegroundColor Green
+>>>>>>> cd46ddee63ea5cf7dde2c32f5e376835a5c42a20
 }
 finally {
     if ($KeepCopies) {
