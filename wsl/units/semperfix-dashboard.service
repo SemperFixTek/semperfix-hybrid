@@ -1,9 +1,12 @@
 [Unit]
-Description=Phoenix Cluster Dashboard
+Description=Phoenix v2.0 Cluster Dashboard
 After=network-online.target
+Wants=network-online.target
 
 [Service]
+
 UMask=002
+
 User=root
 Group=semperfix
 

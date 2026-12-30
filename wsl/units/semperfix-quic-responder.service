@@ -1,5 +1,5 @@
 [Unit]
-Description=Phoenix v2.1 QUIC Responder (Passive Node)
+Description=Phoenix v2.2 QUIC Responder (Passive Node)
 After=network-online.target
 Wants=network-online.target
 
@@ -14,7 +14,7 @@ Type=simple
 User=root
 Group=semperfix
 
-WorkingDirectory=/opt/semperfix
+WorkingDirectory=/opt/semperfix/scripts
 
 ExecStart=/opt/semperfix/scripts/phoenix-quic-responder.sh
 
