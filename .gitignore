@@ -29,7 +29,5 @@ Dependabot.yml
 .github
 .github/workflows
 
+# Local Phoenix node configuration (contains syncthing.api_key)
 phoenix.json
-/mnt/c/semperfix/Git/repos/semperfix-hybrid/wsl/opt/semperfix/config/phoenix.json
-/opt/semperfix/config/phoenix.json
-*.json

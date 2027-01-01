@@ -82,7 +82,7 @@ jq -n --arg c "$SUPERVISOR_CYCLE" '{{meta:{{schema_valid:"true",cycle_valid:"tru
           'worker_failures': sup.get('worker_failures') == ('1' if expected_failure else '0'),
           'worker_execution_valid': sup.get('worker_execution_valid') == ('false' if expected_failure else 'true'),
           'status_writer_called': status_called,
-          'transport_and_promote': not side if expected_failure else ('state-export-windows.sh' in side and 'phoenix-promote.sh' in side),
+          'transport_and_no_promote': not side if expected_failure else ('state-export-windows.sh' in side and 'phoenix-promote.sh' not in side),
         }
         print(f'\n{label}: Supervisor exit={p.returncode}, side-effects={side}')
         for key,ok in checks.items(): print(('PASS' if ok else 'FAIL')+' '+key)
