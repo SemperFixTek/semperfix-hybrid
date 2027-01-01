@@ -1,181 +1,122 @@
-# SemperFix-Hybrid — Repo Integration Map
+# SemperFix-Hybrid — Integration Map
 
 | Field | Value |
 | --- | --- |
 | Project | SemperFix-Hybrid |
-| Version | v0.1.3-alpha |
-| Type | Architectural Integration Map |
-| Maintained in | docs/architecture/ARCHITECTURE.md |
-| Updated | 2026-08-13 |
+| Version | v2.2 (repo v2.2.0, Windows v2.2.1, WSL v2.9.2) |
+| Type | Integration map |
+| Updated | 2027-01-01 |
 | Author | Bruce Bergdahl |
 
-## 1. Architecture overview
+This map lists the files and paths that exist in the repo. For the detailed
+behavior and evidence labels, see [ARCHITECTURE.md](ARCHITECTURE.md) and
+[SERVICE-INVENTORY.md](SERVICE-INVENTORY.md).
 
-SemperFix-Hybrid uses a three-layer operating model:
-
-- Windows host for GUI, automation, and system config.
-- WSL for toolchains, scripts, and local execution.
-- Syncthing, Phoenix, Mesh, and the repo/vault model for sync,
-  resilience, and source-of-truth control.
+## 1. Three-layer model
 
 ```text
-Windows Host        WSL2 Ubuntu        Syncthing / Phoenix / Mesh
-+-----------------+   +----------------+   +-------------------------+
-| GUI apps        |   | Dev toolchain |   | Sync / failover /      |
-| PowerShell      |   | Bash scripts  |   | coordination           |
-| Task Scheduler  |   | Python checks |   | recovery logic         |
-+-----------------+   +----------------+   +-------------------------+
++------------------------+     +-------------------------+     +-------------------------+
+| Windows host           |     | WSL2 (Ubuntu)           |     | Syncthing / mesh        |
+| GUI, PowerShell, tasks |<--->| Scripts, telemetry,     |<--->| File transport between  |
+| Host health reporting  |     | supervisor, dashboard   |     | nodes                   |
++------------------------+     +-------------------------+     +-------------------------+
 ```
 
-## 2. Layer 1 — Windows host
+- Windows reports host health. It does not decide failover.
+- WSL owns role logic, telemetry and state generation.
+- Syncthing moves files between nodes.
+- MASTERZERO publishes shared distribution resources. All nodes keep local
+  authority over their own state.
 
-The Windows host is the substrate layer. It owns GUI services,
-PowerShell automation, and local system configuration.
-
-### 2.1 Core scripts
+## 2. Windows files (`windows/`)
 
 | File | Purpose |
 | --- | --- |
-| semperfix-windows-automation.ps1 | Master orchestration entry point. |
-| syncthing-api.ps1 | Validates Syncthing API responses. |
-| node-status.ps1 | Captures per-node health and state. |
-| log-collector.ps1 | Consolidates host and WSL logs. |
-| service-wrapper.ps1 | Wraps Windows service lifecycle actions. |
-| phoenix-watchdog.ps1 | Monitors Phoenix health. |
-| phoenix-recover.ps1 | Runs recovery procedures. |
-| phoenix-role-check.ps1 | Validates NodeRole assignment. |
-| phoenix-escalate.ps1 | Escalates alert severity. |
-| phoenix-failover.ps1 | Executes failover actions. |
-| phoenix-dryrun.ps1 | Simulates recovery and failover without live impact. |
-| mesh-bootstrap.ps1 | Captures baseline mesh state. |
-| mesh-handshake.ps1 | Confirms node connectivity. |
-| mesh-verify.ps1 | Verifies sync completeness. |
-| mesh-activate.ps1 | Runs activation workflow. |
-| mesh-status.ps1 | Produces mesh health snapshots. |
+| `tools/windows-heartbeat.ps1` | Writes `windows-heartbeat.json` to `C:\SemperFix\state\`. |
+| `tools/windows-supervisor.ps1` | Combines Windows and WSL health into `windows-supervisor.json`. |
+| `tools/network-normalizer.ps1` | Sets adapters to Private, adds firewall rules (TCP/UDP 22000, UDP 22001, TCP 8383). |
+| `tools/sfx-NAT-provisioner.ps1` | Network provisioning helper. |
+| `tools/Publisher/New-PhoenixDistributionPackage.ps1` | Builds the distribution package. |
+| `tools/Publisher/Test-PhoenixDistributionPackage.ps1` | Positive package tests. |
+| `tools/Publisher/Test-PhoenixDistributionNegativeCases.ps1` | Negative package tests. |
+| `Scheduled-Tasks/*.xml` | Task definitions for normalizer, heartbeat and Windows supervisor. |
+| `Scheduled-Tasks/restore-semperfix-tasks.ps1` | Restores task XML files. It names four older files not in the repo. |
+| `tools/backup/` | Old Windows heartbeat backup. Not deployed. |
+| `tools/mesh-phoenix-prev2.zip` | Old v2 archive. Not deployed. |
 
-### 2.2 Runtime paths
+Windows runtime paths: `C:\SemperFix\state\`, `C:\SemperFix\logs\`,
+`C:\semperfix\tools\`, `C:\semperfix\MasterZero\` (distribution root),
+`C:\semperfix\secondary\` (telemetry export staging).
 
-| Path | Role |
-| --- | --- |
-| C:\SemperFix\Tools\ | Shared Windows automation folder. |
-| C:\SemperFix\syncthing\ | Syncthing runtime directory. |
-| C:\SemperFix\MasterZero\ | Primary-only source folder. |
-| C:\SemperFix\Assets\ | Shared assets folder. |
-| C:\SemperFix\ConfigBackup\ | Backup distribution folder. |
-| C:\SemperFix\package\config\ | Staged config exports and templates. |
-| C:\SemperFix\GoldenTemplate\ | Freeze and recovery baseline. |
-
-## 3. Layer 2 — WSL execution
-
-WSL provides the execution environment for bash scripts,
-cron tasks, and Python validation.
-
-### 3.1 WSL companion scripts
-
-| File | Role |
-| --- | --- |
-| wsl-phoenix-dryrun.sh | WSL dry-run companion to Phoenix. |
-| wsl-mesh-bootstrap.sh | WSL mesh baseline step. |
-| wsl-mesh-handshake.sh | WSL mesh connectivity check. |
-| wsl-mesh-verify.sh | WSL sync verification. |
-| wsl-mesh-activate.sh | WSL activation mirror. |
-| wsl-health-check.sh | WSL health validation. |
-| wsl-config-validate.py | WSL config validation utility. |
-
-### 3.2 Local directories
+## 3. WSL files (`wsl/`)
 
 | Path | Purpose |
 | --- | --- |
-| /opt/semperfix/scripts/ | Central WSL script directory. |
-| /opt/semperfix/logs/ | WSL log outputs. |
-| ~/.semperfix/env | Runtime env vars and secrets references. |
+| `scripts/phoenix-*.sh` | Core, supervisor, status writer, heartbeat, decision engines, QUIC. |
+| `scripts/mesh-*.sh` | Handshake, verify, activate, status. |
+| `scripts/state-export-windows.sh` | Export telemetry to Windows staging with a manifest. |
+| `scripts/state-mirror-secondary.sh` | Import and verify exported telemetry on MASTERZERO. |
+| `scripts/phoenix-role-switch.sh` | Change node role and control units. |
+| `scripts/linux-normalizer.sh` | WSL network normalization. |
+| `scripts/cluster-view.sh` | Builds a cluster summary JSON. |
+| `scripts/tools/` | Validators, tests, deployment and permission tools. |
+| `scripts/inactive/` | Old and backup scripts. Do not deploy. |
+| `units/*.service`, `units/*.timer` | systemd units in the repo. |
+| `dashboard/server.py` | Flask dashboard on port 8383 (`/`, `/cluster`, `/logs`). |
+| `dashboard/templates/index.html` | Dashboard page. |
+| `opt/semperfix/config/` | Config location. `phoenix.json` is not committed. |
 
-## 4. Syncthing transport
+WSL runtime paths: `/opt/semperfix/scripts/`, `/opt/semperfix/config/`,
+`/opt/semperfix/logs/`, `/var/lib/semperfix/state/`,
+`/var/lib/semperfix/state/secondary/`, `/mnt/c/semperfix/state/`,
+`/mnt/c/semperfix/secondary/`.
 
-Syncthing is the file transport layer. It enforces directional
-folder rules to avoid overwriting the primary node.
+## 4. Syncthing folders
 
-| Folder | Type | Purpose |
-| --- | --- | --- |
-| MasterZero | Send Only on primary | Source-of-truth content. |
-| Assets | Send & Receive | Shared working data. |
-| ConfigBackup | Send Only on primary | Backup distribution data. |
+| Folder | MASTERZERO | SECONDARY / OFFSITE | Verified |
+| --- | --- | --- | --- |
+| MasterZero | Send Only | Receive Only | MASTERZERO to SECONDARY: yes |
+| ConfigBackup | Send Only | Receive Only | MASTERZERO to SECONDARY: yes |
+| Assets | Send & Receive | Send & Receive | MASTERZERO to SECONDARY: yes |
+| OFFSITE | - | - | Pending |
 
-### 4.1 Trust rules
+## 5. Data flow
 
-- MasterZero and ConfigBackup are not bidirectional by default.
-- Secondary and Offsite nodes receive, but do not overwrite the
-  primary stream.
-- The config export is template-based and should not contain real
-  secrets.
+```text
+WSL workers
+  -> /var/lib/semperfix/state/*.json
+  -> phoenix-supervisor.sh -> phoenix-supervisor.json
+  -> phoenix-status-write.sh -> phoenix-status.json (canonical)
+  -> state-export-windows.sh -> /mnt/c/semperfix/secondary/ + phoenix-export-manifest.json
+  -> Syncthing
+  -> state-mirror-secondary.sh -> /var/lib/semperfix/state/secondary/
 
-## 5. Layer 4 — Phoenix core
+Windows host
+  -> windows-heartbeat.ps1 -> C:\SemperFix\state\windows-heartbeat.json
+  -> windows-supervisor.ps1 -> windows-supervisor.json
+  -> snapshot into export (windows-heartbeat.json)
+```
 
-Phoenix handles watchdog monitoring, recovery, escalation, and
-controlled failover.
+## 6. Distribution package flow
 
-### 5.1 Phoenix sequence
+```text
+MASTERZERO publisher
+  -> C:\semperfix\MasterZero\channels\stable.json
+  -> C:\semperfix\MasterZero\releases\phoenix-shared\<generation>\manifest.json
+     + templates\ + docs\
+  -> Syncthing (MasterZero folder)
+  -> receiver verifies manifest and SHA-256. No automatic apply.
+```
 
-| Step | Action |
-| --- | --- |
-| 1 | Watchdog monitors health. |
-| 2 | Recovery attempts restore. |
-| 3 | Escalation increases severity if needed. |
-| 4 | Failover moves to the next valid node. |
-| 5 | Dry-run checks confirm no live service disruption. |
+Generation 000001 was verified on SECONDARY. The package is unsigned.
 
-## 6. Layer 5 — Mesh orchestration
+## 7. Conventions
 
-Mesh orchestration coordinates cross-node state awareness.
-
-| Step | Script |
-| --- | --- |
-| 1 | mesh-bootstrap.ps1 / wsl-mesh-bootstrap.sh |
-| 2 | mesh-handshake.ps1 / wsl-mesh-handshake.sh |
-| 3 | mesh-verify.ps1 / wsl-mesh-verify.sh |
-| 4 | mesh-activate.ps1 / wsl-mesh-activate.sh |
-| 5 | mesh-status.ps1 |
-
-## 7. Layer 6 — Golden template lineage
-
-Golden Template is the canonical recovery baseline.
-
-| Artifact | Meaning |
-| --- | --- |
-| Ubuntu.tar | WSL export of the known-good environment. |
-| VM snapshot | Full hypervisor image at freeze time. |
-| SemperFix config | Runtime role differentiation only. |
-
-## 8. Documentation and repo model
-
-Documentation follows a Vault-to-Repo graduation model.
-
-| Place | Ownership |
-| --- | --- |
-| Obsidian Vault | Drafts, notes, and working references. |
-| Repo | Finalized source docs and configs. |
-| WSL local | Generated state and local runtime files. |
-
-## 9. Conventions and rules
-
-1. One canonical home per file.
-2. Secrets stay out of the repo.
-3. Scripts should remain identical across nodes except for config.
-4. NodeRole is the only machine-specific role field.
-5. Golden Template updates require a clean validation pass.
-6. Documentation advances from Vault to Repo only after review.
-
-## 10. Quick reference
-
-| Area | Primary location |
-| --- | --- |
-| Windows automation | C:\SemperFix\Tools\ |
-| WSL automation | /opt/semperfix/scripts/ |
-| Syncthing config | C:\SemperFix\syncthing\config\ |
-| Golden template | C:\SemperFix\GoldenTemplate\ |
-| Logs | /opt/semperfix/logs/ |
-| Repo docs | docs/architecture/ |
-
----
-
-Last updated: 2026-08-13
+1. One canonical home per file. See `docs/file-placement-matrix.md`.
+2. Secrets stay out of the repo. `phoenix.json` is ignored.
+3. Scripts stay the same on each node except for config.
+4. `node.role` is the machine-specific role field.
+5. Telemetry export manifest and distribution package manifest are separate
+   contracts. Keep them separate.
+6. Old v2.0/v2.1 docs are in `docs/archive/legacy/`. Do not mix them with
+   current behavior.

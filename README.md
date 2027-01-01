@@ -1,360 +1,70 @@
-# Hybrid Dev Environment — Architecture & Operations
+# SemperFix Phoenix
 
-> **Layers:** Windows Host · WSL2 (Ubuntu) · Obsidian Vault · Git Repository **Paradigm:** Secrets in Vault, code in Repo, execution in WSL, UI in Windows.
+Phoenix is the SemperFix failover, mesh and telemetry automation suite. It
+runs across Windows hosts and WSL2 (Ubuntu) nodes. WSL owns the cluster
+logic and telemetry. Windows reports host health.
 
----
+> Current state as of December 2026. This is a working baseline, not a
+> production audit. See [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)
+> for the evidence labels used in the docs.
 
-## Table of Contents
+## Layer versions
 
-1. [Architecture Overview](#architecture-overview)
-2. [Layer Responsibilities](#layer-responsibilities)
-3. [File Placement Philosophy](#file-placement-philosophy)
-4. [Vault Design](#vault-design)
-5. [Migration Workflow](#migration-workflow)
-6. [Environment Bootstrap](#environment-bootstrap)
-7. [Security Model](#security-model)
-8. [Conventions & Rules](#conventions--rules)
+| Layer | Version | File |
+| --- | --- | --- |
+| Repo | v2.2.0 | `VERSION-repo` |
+| Windows | v2.2.1 | `VERSION-Windows` |
+| WSL | v2.9.2 | `VERSION-wsl` |
 
----
+The versions are tracked per layer. They do not have to match.
 
-## Architecture Overview
+## Current state
+
+| Area | Status |
+| --- | --- |
+| MASTERZERO to SECONDARY Syncthing transport | Verified. One-way MasterZero and ConfigBackup, two-way Assets. |
+| Distribution package generation 000001 | Verified on SECONDARY. Hash checks pass. Package is unsigned. |
+| Automatic promotion (SECONDARY-PASSIVE to SECONDARY-ACTIVE) | Implemented in code, but disabled on purpose in the supervisor cycle. |
+| Failback (SECONDARY-ACTIVE to SECONDARY-PASSIVE when MASTERZERO returns) | Planned. No trigger code exists. |
+| Automatic failover | Not demonstrated. Role labels exist, safe fencing does not. |
+| OFFSITE node | Provisioning in progress. Ubuntu install not confirmed. |
+| Dashboard | Implemented. `/logs` is a stub. Not production-verified. |
+
+## Repository map
 
 ```text
-┌─────────────────────────────────────────────────────────┐
-│                    WINDOWS HOST                         │
-│   GUI apps · Browser · VSCode UI · Docker Desktop       │
-│   System fonts · Local backups · Media assets           │
-│                                                         │
-│  ┌──────────────────────────────────────────────────┐   │
-│  │              WSL2 (Ubuntu)                       │   │
-│  │  All dev toolchains (Python, Node, Rust, Go)     │   │
-│  │  Docker daemon · SSH agent · Git operations      │   │
-│  │  .env files (local) · Compiled artifacts         │   │
-│  │                                                  │   │
-│  │  ┌────────────────┐   ┌────────────────────┐     │   │
-│  │  │  OBSIDIAN VAULT│   │   GIT REPOSITORY   │     │   │
-│  │  │ (via Win mount)│   │   (GitHub / remote)│     │   │
-│  │  │  Personal notes│   │   Source of truth  │     │   │
-│  │  │  Secrets ref   │   │   for all code &   │     │   │
-│  │  │  Draft docs    │   │   config templates │     │   │
-│  │  └────────────────┘   └────────────────────┘     │   │
-│  └──────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────┘
+windows/                  Windows host scripts, scheduled tasks, publisher tools
+  tools/                  windows-supervisor.ps1, windows-heartbeat.ps1,
+                          network-normalizer.ps1, sfx-NAT-provisioner.ps1
+  Scheduled-Tasks/        Task XML files and restore script
+wsl/                      WSL side
+  scripts/                Core Phoenix, mesh, QUIC, state export and role switch scripts
+  scripts/tools/          Diagnostics, validators, integration tests
+  scripts/inactive/       Old and backup scripts. Do not deploy.
+  units/                  systemd unit and timer files
+  dashboard/              Flask dashboard (port 8383)
+  state/                  Sample/state directory (runtime state lives in /var/lib/semperfix/state)
+  opt/semperfix/config/   Deployment config location (phoenix.json not committed)
+docs/                     Current architecture and operations docs
+docs/archive/legacy/      Old v2.0 and v2.1 design docs. Historical only.
 ```
 
-**Core principle:** Each file lives in exactly one canonical layer. The matrix in `docs/file-placement-matrix.md` encodes that mapping.
+## Documentation
 
----
-
-## Layer Responsibilities
-
-### 🪟 Windows Host
-
-The substrate layer. Manages hardware, GUI, and heavy binary assets.
-
-| Owns | Never Owns |
+| Document | Purpose |
 | --- | --- |
-| System fonts & display config | Source code |
-| Local backup archives (.tar.gz) | Secrets (plaintext) |
-| Browser profiles & GUI apps | Dev toolchains |
-| Docker Desktop (frontend) | .gitconfig identity |
-| Video / audio / wallpaper media | Any file in .gitignore scope |
-
-### 🐧 WSL2 (Ubuntu)
-
-The execution layer. All build, run, and test operations happen here.
-
-| Owns | Never Owns |
-| --- | --- |
-| All dev toolchains & runtimes | Windows system files |
-| SSH keys (\~/.ssh/) | Vault-designated secrets |
-| Local .env files (gitignored) | Committed binary blobs |
-| Docker daemon & containers | Raw database files (commit .sql migrations instead) |
-| Compiled artifacts & logs | Large ML model weights |
-
-**WSL mount convention:**
-
-```bash
-# Windows drives mounted at:
-/mnt/c/          # C: drive (Windows home)
-/mnt/c/Vault/    # Obsidian Vault (cross-accessible)
-
-# Working directory convention:
-~/projects/      # All repos cloned here inside WSL fs
-```
-
-### 🔐 Obsidian Vault
-
-The knowledge & secrets reference layer. Lives on Windows filesystem, accessible from both sides.
-
-| Owns | Never Owns |
-| --- | --- |
-| Personal & team notes (.md) | Executable code |
-| API token references (named, not raw) | Files that need Git version history |
-| Architecture diagrams (reference copies) | .env files |
-| Certificate metadata & expiry tracking | Compiled/binary assets |
-| Draft docs before they graduate to Repo | Secrets in plaintext (use a secrets manager) |
-
-### 📦 Git Repository
-
-The collaboration and truth layer. If it needs to be shared or versioned, it lives here.
-
-| Owns | Never Owns |
-| --- | --- |
-| All source code | Real secrets or credentials |
-| Config templates (.env.example) | Compiled binaries or large artifacts |
-| Infrastructure-as-code (Terraform, Ansible, K8s) | Raw database files |
-| CI/CD pipeline definitions | Personal notes |
-| Committed documentation (README, ADRs, CHANGELOG) | Log files |
-
----
-
-## File Placement Philosophy
-
-### The Three Questions
-
-Before placing any file, ask:
-
-1. **Does it contain a secret?** → Vault reference + WSL local copy. Never Repo.
-2. **Does it need version history or collaboration?** → Repo. Always.
-3. **Is it environment-specific or generated?** → WSL local or Windows local. Gitignore it.
-
-### Placement Decision Tree
-
-```text
-New file created
-     │
-     ├─ Contains credentials / tokens / keys?
-     │       YES → WSL local (.gitignore'd) + reference note in Vault
-     │       NO  ↓
-     │
-     ├─ Needs to be shared or version-tracked?
-     │       YES → Repo (commit it)
-     │       NO  ↓
-     │
-     ├─ Is it a personal note or knowledge artifact?
-     │       YES → Vault
-     │       NO  ↓
-     │
-     └─ Is it a build artifact, log, or large binary?
-             YES → WSL local only (gitignore'd)
-             NO  → Re-evaluate; most things fit above categories
-```
-
----
-
-## Vault Design
-
-```text
-📁 Vault/
-├── 00-Inbox/              # Unprocessed notes land here first
-├── 01-Projects/           # One folder per active project
-│   └── <project-name>/
-│       ├── Overview.md
-│       ├── Architecture.md
-│       ├── Decisions/     # ADR drafts before Repo graduation
-│       └── Secrets-Ref.md # Named references ONLY (no raw values)
-├── 02-Areas/              # Ongoing responsibilities
-│   ├── DevEnv/            # This architecture doc's source
-│   ├── Security/          # Cert expiry, SSH key inventory
-│   └── Infrastructure/
-├── 03-Resources/          # Reference material & research
-├── 04-Archive/            # Completed projects, frozen
-├── 09-Templates/          # Note templates (PARA, ADR, Runbook)
-└── 99-Meta/               # Vault config, plugin settings
-```
-
-### Secrets Reference Pattern
-
-The Vault stores **named references**, not raw secrets:
-
-```markdown
-<!-- Vault: 01-Projects/my-api/Secrets-Ref.md -->
-## API Credentials
-
-- **OpenAI API Key**: Stored in WSL `~/.env.openai` | Loaded via `direnv`
-- **AWS Access Key**: In `~/.aws/credentials` (WSL) | Profile: `dev`
-- **DB Password**: 1Password vault item "prod-db-postgres"
-
-_Never paste raw values here. This file is NOT gitignored in Vault._
-```
-
-### Vault–Repo Graduation Workflow
-
-Drafts begin in Vault and graduate to Repo when they're ready to be shared:
-
-```text
-Vault/01-Projects/foo/Decisions/ADR-001-draft.md
-        ↓  (reviewed, finalized)
-Repo/docs/decisions/ADR-001-use-postgres.md
-        ↓  (committed, PR merged)
-Vault/04-Archive/foo/ADR-001-archived.md  (optional reference copy)
-```
-
----
-
-## Migration Workflow
-
-Use this workflow when migrating files from an existing monolithic layout into the hybrid architecture.
-
-### Phase 1 — Audit
-
-```bash
-# From WSL, list all files not in .gitignore scope
-git ls-files --others --exclude-standard > /tmp/untracked.txt
-
-# Find potential secrets (broad scan)
-grep -rE '(api_key|secret|password|token)\s*=' . \
-  --include="*.py" --include="*.env" --include="*.json" \
-  -l > /tmp/secret-candidates.txt
-```
-
-### Phase 2 — Classify
-
-For each file in the audit:
-
-```bash
-# Run interactive classifier (adapt to your setup)
-while IFS= read -r file; do
-  echo "FILE: $file"
-  echo "  [1] Repo  [2] WSL local  [3] Vault  [4] Windows  [5] Delete"
-  read -rp "  Choice: " choice
-  echo "$file -> $choice" >> /tmp/classification.log
-done < /tmp/untracked.txt
-```
-
-### Phase 3 — Migrate
-
-```bash
-# 1. Move secrets out of Repo history (if any were committed)
-git filter-repo --path secrets/ --invert-paths
-
-# 2. Add comprehensive .gitignore
-cat >> .gitignore << 'EOF'
-# Secrets & local config
-.env
-.env.*
-!.env.example
-!.env.template
-*.pem
-*.key
-*.p12
-id_rsa
-id_ed25519
-
-# Build artifacts
-dist/
-build/
-*.egg-info/
-__pycache__/
-*.pyc
-node_modules/
-
-# Local data
-*.db
-*.sqlite
-*.log
-*.tfstate
-*.tfstate.backup
-
-# OS / Editor
-.DS_Store
-Thumbs.db
-.vscode/settings.json
-EOF
-
-# 3. Commit the .gitignore first
-git add .gitignore && git commit -m "chore: establish hybrid architecture gitignore"
-
-# 4. Move Vault-destined files
-VAULT="/mnt/c/Vault/01-Projects/$(basename $(pwd))"
-mkdir -p "$VAULT/Decisions" "$VAULT/Notes"
-mv docs/personal-notes/* "$VAULT/Notes/"
-
-# 5. Commit remaining tracked files
-git add -A && git commit -m "chore: migrate to hybrid architecture file placement"
-```
-
-### Phase 4 — Verify
-
-```bash
-# Confirm no secrets in Repo
-git log --all --full-history -- "**/*.pem" "**/*.key" "**/.env"
-
-# Confirm .gitignore working
-git status --short | grep -v "^?? "
-
-# Diff between desired placement matrix and actual
-# (run your preferred diff tool against docs/file-placement-matrix.md)
-```
-
----
-
-## Environment Bootstrap
-
-Fresh machine setup order:
-
-```bash
-# 1. Install WSL2 (PowerShell, admin)
-wsl --install -d Ubuntu
-
-# 2. Clone dotfiles repo (establishes shell, git config, toolchain)
-git clone https://github.com/<you>/dotfiles ~/dotfiles
-cd ~/dotfiles && ./install.sh
-
-# 3. Set up SSH keys (WSL-native)
-ssh-keygen -t ed25519 -C "$(hostname)-wsl-$(date +%Y)"
-cat ~/.ssh/id_ed25519.pub  # Add to GitHub
-
-# 4. Clone this repo
-git clone git@github.com:<org>/<repo>.git ~/projects/<repo>
-
-# 5. Restore Vault (from backup or sync)
-# Mount from Windows: /mnt/c/Vault already accessible
-
-# 6. Restore .env files from Vault references
-# See Vault/01-Projects/<repo>/Secrets-Ref.md
-```
-
----
-
-## Security Model
-
-| Threat | Mitigation |
-| --- | --- |
-| Secret committed to Repo | Pre-commit hook (detect-secrets / gitleaks) |
-| Secret in Vault plaintext | Vault notes contain names/references only; raw values in password manager |
-| WSL .env leaked via backup | Backup excludes WSL home; Windows backup excludes /mnt/c/… WSL paths |
-| SSH key compromise | Ed25519 keys; WSL key ≠ Windows key; rotate annually |
-| Supply chain (deps) | Lockfiles committed; Dependabot/Renovate enabled |
-| Stale secrets | Vault/02-Areas/Security/ tracks expiry dates; quarterly review |
-
----
-
-## Conventions & Rules
-
-1. **One canonical home.** Every file has exactly one primary layer. The placement matrix is the authority.
-2. **Secrets never touch the Repo.** Not even in history. Use `git filter-repo` if they do.
-3. **Templates live in Repo; values live in WSL.** `.env.example` is committed; `.env` is not.
-4. **Vault drafts graduate to Repo; they don't duplicate.** Once a doc is in Repo, the Vault copy is archived or deleted.
-5. **WSL is ephemeral for artifacts.** Anything not in Repo or Vault can be regenerated. Build with that assumption.
-6. **No Windows-path strings in code.** Use `/mnt/c/...` in WSL scripts, never `C:\...`.
-7. **Commit messages follow Conventional Commits.** `feat:`, `fix:`, `chore:`, `docs:`, `ci:`.
-8. **The matrix is a living document.** When a new file type appears, update `docs/file-placement-matrix.md` in the same PR.
-
----
-
-## Quick Reference
-
-```text
-LAYER      PRIMARY FOR                        NEVER CONTAINS
-─────────  ─────────────────────────────────  ──────────────────────────
-Windows    GUI, media, system, Win backups    Source code, secrets
-WSL        Toolchains, .env, SSH, execution  Vault docs, committed blobs
-Vault      Notes, secret refs, draft docs    Raw secrets, runnable code
-Repo       Code, IaC, config templates       Real secrets, binaries, logs
-```
-
----
-
-*Last updated: 2026-07-09 | Maintained in:* `docs/ARCHITECTURE.md`
+| [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md) | Current-state technical architecture (v2.2 handoff plus code review). |
+| [docs/architecture/SERVICE-INVENTORY.md](docs/architecture/SERVICE-INVENTORY.md) | systemd units, Windows tasks, scripts, JSON producers and consumers. |
+| [docs/architecture/INTEGRATION-MAP.md](docs/architecture/INTEGRATION-MAP.md) | How the layers, transport and files fit together. |
+| [docs/HYBRID-DEV-ENVIRONMENT.md](docs/HYBRID-DEV-ENVIRONMENT.md) | Windows, WSL and Vault layer rules. |
+| [docs/file-placement-matrix.md](docs/file-placement-matrix.md) | Where each kind of file belongs. |
+| [docs/archive/legacy/](docs/archive/legacy/) | Retired v2.0/v2.1 docs. Do not treat as current. |
+
+## Rules
+
+1. Secrets stay out of the repo. `/opt/semperfix/config/phoenix.json` holds
+   `syncthing.api_key` and is ignored by `.gitignore`.
+2. Each file lives in one canonical layer. See `docs/file-placement-matrix.md`.
+3. Do not document planned behavior as implemented. Use the evidence labels.
+4. Old docs in `docs/archive/legacy/` describe retired scripts. Do not
+   revive retired scripts from them.
