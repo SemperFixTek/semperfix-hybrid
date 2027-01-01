@@ -108,106 +108,120 @@ peer connectivity\
 syncthing readiness\
 Validated by:
 
-phoenix-status-validate 
+phoenix-status-validate
 
 6\. Telemetry Flow Diagram Code
 
-┌──────────────────────────┐
- │             phoenix-heartbeat.sh │
- └──────────────┬──────────┘
+┌──────────────────────────┐\
+│                   phoenix-heartbeat.sh                      │\
+└──────────────┬──────────┘
 
- ▼
+      ▼
 
- phoenix-heartbeat.json
-
- │
-
- ▼
-
- ┌──────────────────────────┐
-
- │ phoenix-supervisor │
-
- └──────────────┬──────────┘
-
- ▼ 
-
- phoenix-supervisor.json
-
- │
-
- ▼
-
- ┌──────────────────────────┐
-
- │ mesh-handshake │
-
- └──────────────┬──────────┘
-
- ▼
-
- mesh-handshake.json
-
- │
-
- ▼
-
- ┌──────────────────────────┐
-
- │ mesh-verify │
-
- └──────────────┬──────────┘
-
- ▼
-
- mesh-verify.json 
+phoenix-heartbeat.json
 
 │
 
- ▼
+▼
 
- ┌──────────────────────────┐
+┌──────────────────────────┐
 
- │ mesh-activate │
+│ phoenix-supervisor │
 
- └──────────────┬──────────┘
+└──────────────┬──────────┘
 
- ▼
+▼
 
- mesh-activate.json
+phoenix-supervisor.json
 
- │
+│
 
- ▼
+▼
 
- ┌──────────────────────────┐
+┌──────────────────────────┐
 
- │ mesh-status │
+│ mesh-handshake │
 
- └──────────────┬──────────┘
+└──────────────┬──────────┘
 
- ▼
+▼
 
- mesh-status.json
+mesh-handshake.json
 
- │
+│
 
- ▼
+▼
 
- ┌──────────────────────────┐
+┌──────────────────────────┐
 
- │ phoenix-status-write │
+│ mesh-verify │
 
- └──────────────┬──────────┘
+└──────────────┬──────────┘
 
- ▼
+▼
 
- phoenix-status.json
+mesh-verify.json
 
- 7\. Role‑Aware Execution Matrix Role heartbeat supervisor mesh-status handshake verify activate quic-client quic-responder MASTERZERO-ACTIVE ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖ MASTERZERO-DEGRADED ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖\
-MASTERZERO-RECOVER ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖ SECONDARY-ACTIVE ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖ SECONDARY-PASSIVE ✔ ✖ ✔ ✔ ✖ ✖ ✖ ✔ OFFSITE ✔ ✖ ✔ ✔ ✖ ✖ ✖ ✖
+│
 
-8. Failure Propagation Model QUIC failure heartbeat.quic_ok = false
+▼
+
+┌──────────────────────────┐
+
+│ mesh-activate │
+
+└──────────────┬──────────┘
+
+▼
+
+mesh-activate.json
+
+│
+
+▼
+
+┌──────────────────────────┐
+
+│ mesh-status │
+
+└──────────────┬──────────┘
+
+▼
+
+mesh-status.json
+
+│
+
+▼
+
+┌──────────────────────────┐
+
+│ phoenix-status-write │
+
+└──────────────┬──────────┘
+
+▼
+
+phoenix-status.json
+
+7. Role‑Aware Execution Matrix
+
+   Role                        heartbeat supervisor mesh-status handshake verify activate quic-client quic-responder
+
+MASTERZERO-ACTIVE     ✔              ✔          ✔          ✔       ✔       ✔         ✔           ✖
+
+MASTERZERO-DEGRADED   ✔         ✔          ✔          ✔       ✔       ✔         ✔           ✖\
+MASTERZERO-RECOVER ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖
+
+SECONDARY-ACTIVE ✔ ✔ ✔ ✔ ✔ ✔ ✔ ✖
+
+SECONDARY-PASSIVE ✔ ✖ ✔ ✔ ✖ ✖ ✖ ✔
+
+OFFSITE ✔ ✖ ✔ ✔ ✖ ✖ ✖ ✖
+
+8. Failure Propagation Model
+
+QUIC failure heartbeat.quic_ok = false
 
 mesh-status.peer_connected = false
 
@@ -242,19 +256,16 @@ phoenix-status.role = MASTERZERO-DEGRADED
 9. Summary Phoenix v2.1 telemetry is:
 
 Unified
-
 Role‑aware
-
 Deterministic
-
 Cluster‑grade
-
 Fully validated
-
 Fully normalized
 
 All telemetry flows into:
+Code phoenix-status.json 
 
-Code phoenix-status.json And is validated by:
+And is validated by:
+Code phoenix-status-validate.sh 
 
-Code phoenix-status-validate.sh This is the authoritative cluster health snapshot.
+This is the authoritative cluster health snapshot.

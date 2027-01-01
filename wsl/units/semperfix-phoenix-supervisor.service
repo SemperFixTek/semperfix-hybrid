@@ -1,16 +1,17 @@
 [Unit]
-Description=SemperFix Phoenix v2 Unified Supervisor
+Description=SemperFix Phoenix v2.2 Unified Supervisor
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 UMask=002
+
 Type=oneshot
 
 User=root
 Group=semperfix
 
-WorkingDirectory=/opt/semperfix
+WorkingDirectory=/opt/semperfix/scripts
 
 ExecStart=/opt/semperfix/scripts/phoenix-supervisor.sh
 

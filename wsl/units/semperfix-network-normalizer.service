@@ -1,11 +1,12 @@
 [Unit]
-Description=Phoenix v2.1 Network Normalizer
+Description=Phoenix v2.2 Network Normalizer
 After=network-online.target
 Wants=network-online.target
 Before=semperfix-phoenix-supervisor.service
 
 [Service]
 Type=oneshot
+
 UMask=002
 
 User=root
@@ -13,7 +14,7 @@ Group=semperfix
 
 RemainAfterExit=yes
 
-WorkingDirectory=/opt/semperfix
+WorkingDirectory=/opt/semperfix/scripts
 
 ExecStart=/opt/semperfix/scripts/linux-normalizer.sh
 
